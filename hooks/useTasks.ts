@@ -79,15 +79,16 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
             showToast('Late-shift hero! 🦉 Nothing stops you.', 'info');
         }
 
-        // All-time completion milestones (100 / 250 / 500 / 1000)
+        if (transitionedDates.size === 0) return;
+
+        // All-time completion milestones (100 / 250 / 500 / 1000). Gated on a
+        // real completion so loading history or syncing never looks like a jump.
         const milestone = checkTaskMilestone(countAllCompleted(prev), countAllCompleted(tasks));
         if (milestone !== null && Date.now() - lastMilestoneShowRef.current > 5000) {
             lastMilestoneShowRef.current = Date.now();
             celebrateMilestone();
             showToast(`${milestone} tasks completed all-time! You are unstoppable. 🏆`, 'success', 6000);
         }
-
-        if (transitionedDates.size === 0) return;
 
         // Debounce cascade commits from a single user action
         if (Date.now() - lastCelebrationRef.current < 1500) return;
