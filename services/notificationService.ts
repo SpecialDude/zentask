@@ -317,7 +317,7 @@ export const removeSubscription = async (subscriptionId: string): Promise<void> 
 
 // ==================== Notification Preferences ====================
 
-export const fetchNotificationPreferences = async (_userId: string): Promise<NotificationPreference[]> => {
+export const fetchNotificationPreferences = async (_userId?: string): Promise<NotificationPreference[]> => {
   try {
     return await request<NotificationPreference[]>('/notification-preferences');
   } catch (error) {

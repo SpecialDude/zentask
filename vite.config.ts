@@ -17,6 +17,7 @@ const API_PREFIXES = [
   '/ai',
   '/push',
   '/notification-preferences',
+  '/engagement',
   '/admins',
   '/oauth',
   '/.well-known',

@@ -206,6 +206,7 @@ export enum NotificationType {
   MCP_CATEGORY_CREATED = 'mcp_category_created',
   MCP_CATEGORY_UPDATED = 'mcp_category_updated',
   MCP_CATEGORY_DELETED = 'mcp_category_deleted',
+  DAILY_PLAN = 'daily_plan',
 }
 
 export enum NotificationStatus {
@@ -239,8 +240,52 @@ export interface NotificationPreference {
   reminder_minutes: number; // For task reminders
   quiet_hours_start?: string; // TIME format HH:MM:SS
   quiet_hours_end?: string; // TIME format HH:MM:SS
+  reminder_time?: string; // Daily plan only, HH:MM:SS
+  weekend_enabled?: boolean; // Daily plan only
+  show_task_titles?: boolean; // Daily plan only
   created_at: string;
   updated_at: string;
+}
+
+export interface DailyPlanSettings {
+  enabled: boolean;
+  reminder_time: string; // HH:MM
+  weekend_enabled: boolean;
+  show_task_titles: boolean;
+}
+
+export interface EngagementStatus {
+  date: string;
+  state:
+    | 'unplanned'
+    | 'planned_today'
+    | 'planned_advance'
+    | 'sent'
+    | 'pending'
+    | 'processing'
+    | 'expired'
+    | 'quiet'
+    | 'planned'
+    | 'disabled'
+    | 'duplicate';
+  planned_at: string | null;
+  planned_advance: boolean;
+  reminder: DailyPlanSettings & {
+    sent_at: string | null;
+    suppressed_reason: string | null;
+    queue_status: NotificationStatus | null;
+  };
+}
+
+export type EngagementEventName = 'displayed' | 'clicked' | 'dismissed';
+
+export interface EngagementEventInput {
+  event_id: string;
+  event: EngagementEventName;
+  queue_id?: string | null;
+  category?: string | null;
+  variant_key?: string | null;
+  occurred_at?: string;
 }
 
 export interface NotificationQueue {

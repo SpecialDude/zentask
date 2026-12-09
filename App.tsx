@@ -35,10 +35,12 @@ import ResetPassword from './components/ResetPassword';
 import LoadingSpinner from './components/LoadingSpinner';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPrompt from './components/InstallPrompt';
+import DailyReminderPrompt from './components/DailyReminderPrompt';
 import DeleteConfirmationModals from './components/DeleteConfirmationModals';
 import MobileFAB from './components/MobileFAB';
 import { useToast } from './components/Toast';
 import OAuthConsent from './components/OAuthConsent';
+import { startEngagementTelemetry } from './services/engagementService';
 
 const App: React.FC = () => {
   const { showToast } = useToast();
@@ -86,6 +88,9 @@ const App: React.FC = () => {
       window.history.replaceState({}, '', url);
     }
   }, []);
+
+  // Relay displayed/clicked telemetry the service worker posts to this page.
+  useEffect(() => startEngagementTelemetry(), []);
 
   // UI state
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
@@ -538,6 +543,7 @@ const App: React.FC = () => {
       </main>
 
       <InstallPrompt />
+      <DailyReminderPrompt />
     </div>
   );
 };
