@@ -35,10 +35,12 @@ import ResetPassword from './components/ResetPassword';
 import LoadingSpinner from './components/LoadingSpinner';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstallPrompt from './components/InstallPrompt';
+import DailyReminderPrompt from './components/DailyReminderPrompt';
 import DeleteConfirmationModals from './components/DeleteConfirmationModals';
 import MobileFAB from './components/MobileFAB';
 import { useToast } from './components/Toast';
 import OAuthConsent from './components/OAuthConsent';
+import { startEngagementTelemetry } from './services/engagementService';
 
 const App: React.FC = () => {
   const { showToast } = useToast();
@@ -59,6 +61,36 @@ const App: React.FC = () => {
     if (path === '/oauth-consent') return 'oauth-consent';
     return 'app'; // Default to app (dashboard)
   });
+
+  // OAuth redirects land on /?signed_in=1 or /?auth_error=<reason>.
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const signedIn = params.get('signed_in');
+    const errorCode = params.get('auth_error');
+    if (!signedIn && !errorCode) return;
+
+    params.delete('signed_in');
+    params.delete('auth_error');
+    const query = params.toString();
+    const url = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+
+    if (errorCode) {
+      setAuthError(
+        errorCode === 'google'
+          ? 'Google sign-in could not be completed. Please try again.'
+          : 'That sign-in link is invalid or has expired. Please try again.',
+      );
+      window.history.replaceState({}, '', '/login');
+      setCurrentRoute('login');
+    } else {
+      window.history.replaceState({}, '', url);
+    }
+  }, []);
+
+  // Relay displayed/clicked telemetry the service worker posts to this page.
+  useEffect(() => startEngagementTelemetry(), []);
 
   // UI state
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
@@ -213,6 +245,7 @@ const App: React.FC = () => {
     const paths = { home: '/home', login: '/login', app: '/', privacy: '/privacy', terms: '/terms' };
     window.history.pushState({}, '', paths[route]);
     setCurrentRoute(route);
+    setAuthError(null);
   }, []);
 
   // Handle browser back/forward
@@ -286,7 +319,7 @@ const App: React.FC = () => {
       navigateTo('app');
       return null;
     }
-    return <Auth onSuccess={() => navigateTo('app')} />;
+    return <Auth onSuccess={() => navigateTo('app')} initialError={authError} />;
   }
 
   // Route: App / Dashboard (requires auth)
@@ -510,6 +543,7 @@ const App: React.FC = () => {
       </main>
 
       <InstallPrompt />
+      <DailyReminderPrompt />
     </div>
   );
 };

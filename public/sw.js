@@ -105,6 +105,31 @@ self.addEventListener('fetch', (event) => {
 // Push Notification Handlers
 // =====================================================
 
+// The API is cross-origin and its cookies are SameSite=Lax, so the worker
+// cannot post telemetry itself. Relay to a live page when one exists; the page
+// forwards it with the CSRF-bearing request helper. Dropping events when no
+// page is reachable only costs analytics, never delivery.
+async function relayEngagementEvent(eventName, notification) {
+    try {
+        const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        if (windowClients.length === 0) return;
+        const data = notification.data || {};
+        const message = {
+            type: 'ENGAGEMENT_EVENT',
+            payload: {
+                event: eventName,
+                queue_id: data.queue_id || null,
+                category: data.category || null,
+                variant_key: data.variant || null,
+                occurred_at: new Date().toISOString()
+            }
+        };
+        windowClients.forEach((client) => client.postMessage(message));
+    } catch (error) {
+        console.warn('Engagement telemetry relay failed:', error);
+    }
+}
+
 // Listen for push events
 self.addEventListener('push', (event) => {
     console.log('Push notification received:', event);
@@ -139,7 +164,7 @@ self.addEventListener('push', (event) => {
         }
     }
 
-    // Show the notification
+    // Show the notification, then ack "displayed" to any live page.
     event.waitUntil(
         self.registration.showNotification(notificationData.title, {
             body: notificationData.body,
@@ -152,14 +177,14 @@ self.addEventListener('push', (event) => {
             silent: notificationData.silent,
             vibrate: [200, 100, 200],
             timestamp: Date.now()
-        })
+        }).then(() => relayEngagementEvent('displayed', { data: notificationData.data }))
     );
 });
 
 // Handle notification clicks
 self.addEventListener('notificationclick', (event) => {
     console.log('Notification clicked:', event);
-    
+
     event.notification.close();
 
     const notificationData = event.notification.data || {};
@@ -167,32 +192,32 @@ self.addEventListener('notificationclick', (event) => {
     // Default action - open the app (optionally deep-linked to a task)
     const urlToOpen = notificationData.url || '/';
     event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true })
-            .then((clientList) => {
-                // Check if app is already open
-                for (const client of clientList) {
-                    if (client.url.includes(self.location.origin) && 'focus' in client) {
-                        return client.focus().then(() => {
-                            // Navigate to the specific URL
-                            if ('navigate' in client) {
-                                return client.navigate(urlToOpen);
-                            }
-                        });
+        (async () => {
+            await relayEngagementEvent('clicked', event.notification);
+
+            const clientList = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+            // Check if app is already open
+            for (const client of clientList) {
+                if (client.url.includes(self.location.origin) && 'focus' in client) {
+                    await client.focus();
+                    if ('navigate' in client) {
+                        await client.navigate(urlToOpen);
                     }
+                    return;
                 }
-                // If not open, open a new window
-                if (clients.openWindow) {
-                    return clients.openWindow(urlToOpen);
-                }
-            })
+            }
+            // If not open, open a new window
+            if (clients.openWindow) {
+                await clients.openWindow(urlToOpen);
+            }
+        })()
     );
 });
 
 // Handle notification close
 self.addEventListener('notificationclose', (event) => {
     // Track dismissals for analytics
-    const notificationData = event.notification.data || {};
-    console.log('Notification dismissed:', notificationData);
+    event.waitUntil(relayEngagementEvent('dismissed', event.notification));
 });
 
 // Handle push subscription changes (browser rotated the subscription keys)

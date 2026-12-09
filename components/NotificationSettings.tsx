@@ -20,6 +20,7 @@ import {
 } from '../services/notificationService';
 import LoadingSpinner from './LoadingSpinner';
 import ConfirmationModal from './ConfirmationModal';
+import DailyReminderSettings from './DailyReminderSettings';
 import { useToast } from './Toast';
 
 interface NotificationSettingsProps {
@@ -239,12 +240,14 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
       [NotificationType.MCP_CATEGORY_CREATED]: 'Category Created (MCP)',
       [NotificationType.MCP_CATEGORY_UPDATED]: 'Category Updated (MCP)',
       [NotificationType.MCP_CATEGORY_DELETED]: 'Category Deleted (MCP)',
+      [NotificationType.DAILY_PLAN]: 'Morning Reminder',
     };
     return labels[type] || type;
   };
 
   const getNotificationIcon = (type: NotificationType): string => {
     if (type === NotificationType.TASK_REMINDER) return '🔔';
+    if (type === NotificationType.DAILY_PLAN) return '☀️';
     if (type.includes('task')) return '✅';
     if (type.includes('list')) return '📝';
     if (type.includes('category')) return '🏷️';
@@ -334,9 +337,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
       </div>
 
       {/* Tabs */}
-      {subscriptions.length > 0 && (
-        <>
-          <div className="border-b border-slate-200 dark:border-slate-700">
+      <div className="border-b border-slate-200 dark:border-slate-700">
             <div className="flex gap-4">
               <button
                 onClick={() => setActiveTab('settings')}
@@ -370,7 +371,10 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
           {/* Settings Tab */}
           {activeTab === 'settings' && (
             <div className="space-y-4">
-              {preferences.map(pref => (
+              <DailyReminderSettings />
+              {preferences
+                .filter(pref => pref.notification_type !== NotificationType.DAILY_PLAN)
+                .map(pref => (
                 <div
                   key={pref.id}
                   className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-4"
@@ -487,8 +491,6 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
               )}
             </div>
           )}
-        </>
-      )}
 
       {/* Confirmation Modal */}
       {confirmation && (
