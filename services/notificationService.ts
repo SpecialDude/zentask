@@ -8,6 +8,47 @@ import { PushSubscription, NotificationPreference, WebPushSubscription, Notifica
 
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY;
 
+// ==================== Device identity ====================
+
+// One stable id per browser profile. The backend keeps one row per
+// (user, device_id), so a rotated push endpoint updates that row instead of
+// leaving a stale duplicate behind. localStorage survives reloads and tabs;
+// when it is unavailable we fall back to an id that lasts for this page.
+const DEVICE_ID_KEY = 'zentask.device_id';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+let memoryDeviceId: string | null = null;
+
+function randomDeviceId(): string | null {
+  if (typeof crypto === 'undefined') return null;
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export const getDeviceId = (): string | null => {
+  if (memoryDeviceId) return memoryDeviceId;
+  try {
+    const stored = localStorage.getItem(DEVICE_ID_KEY);
+    if (stored && UUID_PATTERN.test(stored)) {
+      memoryDeviceId = stored;
+      return stored;
+    }
+    const generated = randomDeviceId();
+    if (!generated) return null;
+    memoryDeviceId = generated;
+    localStorage.setItem(DEVICE_ID_KEY, generated);
+  } catch {
+    // Private mode / blocked storage: keep the id for this page only.
+    memoryDeviceId = memoryDeviceId ?? randomDeviceId();
+  }
+  return memoryDeviceId;
+};
+
 // ==================== Permission Management ====================
 
 export const checkNotificationPermission = (): NotificationPermission => {
@@ -155,15 +196,17 @@ export const subscribeToPush = async (_userId: string): Promise<PushSubscription
       }
     }
 
-    // Save subscription to database (server upserts on endpoint)
+    // Save subscription to database (server upserts on device_id, then endpoint)
     const subscriptionJson = subscription.toJSON();
     const deviceName = getDeviceName();
     const userAgent = navigator.userAgent;
+    const deviceId = getDeviceId();
 
     return await request<PushSubscription>('/push/subscriptions', {
       method: 'POST',
       body: {
         endpoint: subscription.endpoint,
+        device_id: deviceId ?? undefined,
         p256dh_key: subscriptionJson.keys?.p256dh || '',
         auth_key: subscriptionJson.keys?.auth || '',
         device_name: deviceName,
@@ -229,12 +272,12 @@ export const getActiveSubscription = async (): Promise<WebPushSubscription | nul
 
 // ==================== Subscription Reconciliation ====================
 
-// Detect that a device's push subscription has been rotated or invalidated by
-// the push service (FCM returns 410 Gone) and repair it:
-// 1. The browser holds a NEW endpoint the DB doesn't know -> upsert it active.
-// 2. The DB row for the browser's endpoint was deactivated by a 410 ('gone')
-//    -> re-register the browser subscription (force a fresh FCM token) and
-//    reactivate the row.
+// Detect that this device's push subscription has been rotated or invalidated
+// by the push service (FCM returns 410 Gone) and repair it:
+// 1. The browser endpoint differs from this device's row -> upsert so delivery
+//    follows the live token (same row, thanks to the stable device id).
+// 2. The device row was deactivated by a 410 ('gone') -> re-register the
+//    browser subscription (fresh FCM token) and reactivate the row.
 // Never auto-re-enables a row the user deliberately disabled ('user').
 export const reconcilePushSubscription = async (userId: string): Promise<void> => {
   try {
@@ -246,19 +289,21 @@ export const reconcilePushSubscription = async (userId: string): Promise<void> =
 
     const subs = await fetchUserSubscriptions(userId);
     const liveEndpoint = activeSub.endpoint;
-    const liveRow = subs.find(s => s.endpoint === liveEndpoint);
+    const deviceId = getDeviceId();
+    const deviceRow = deviceId ? subs.find(s => s.device_id === deviceId) : undefined;
+    // Legacy rows (no device_id) are still matched by endpoint.
+    const liveRow = deviceRow ?? subs.find(s => s.endpoint === liveEndpoint);
 
-    // Browser endpoint is unknown to the DB -> rotation happened without the
-    // pushsubscriptionchange event reaching us. Register it now.
+    // This device is unknown to the DB -> register it.
     if (!liveRow) {
       await subscribeToPush(userId);
       return;
     }
 
-    // Browser endpoint exists but was deactivated by a push-service 410.
-    // Force a fresh FCM registration (the old token is dead server-side) and
-    // flip the row back on.
-    if (liveRow.is_active === false && liveRow.deactivated_reason !== 'user') {
+    if (liveRow.is_active === false) {
+      // A deliberate opt-out is respected until the user flips the switch.
+      if (liveRow.deactivated_reason === 'user') return;
+      // The stored token is dead server-side; force a fresh registration.
       try {
         await activeSub.unsubscribe();
       } catch {
@@ -268,7 +313,11 @@ export const reconcilePushSubscription = async (userId: string): Promise<void> =
       return;
     }
 
-    // Row is active or user-disabled: nothing to repair.
+    // The browser rotated its endpoint without the pushsubscriptionchange event
+    // reaching us. Re-registering updates this device's row in place.
+    if (liveRow.endpoint !== liveEndpoint) {
+      await subscribeToPush(userId);
+    }
   } catch (error) {
     console.error('Error reconciling push subscription:', error);
   }

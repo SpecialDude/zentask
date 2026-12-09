@@ -109,7 +109,7 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
 
           {/* Time-aware greeting */}
           {isToday && firstName && (
-            <span className="hidden xl:inline text-sm text-slate-400 dark:text-slate-500 ml-1 truncate max-w-[220px]">
+            <span className="hidden 2xl:inline text-sm text-slate-400 dark:text-slate-500 ml-1 truncate max-w-[220px]">
               {greeting}, {firstName}
             </span>
           )}
@@ -135,7 +135,7 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
         </div>
 
         <div className="flex items-center space-x-2 md:space-x-4">
-          <div className="flex flex-col items-end mr-1 sm:mr-2">
+          <div className="hidden sm:flex flex-col items-end mr-1 sm:mr-2">
             <span className="text-[8px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Account</span>
             <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 max-w-[80px] sm:max-w-[120px] truncate">{displayName}</span>
           </div>
@@ -143,7 +143,7 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
           {onOpenVoice && (
             <button
               onClick={onOpenVoice}
-              className="flex items-center space-x-1.5 bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/40 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 px-3 py-2.5 rounded-xl font-semibold transition-all active:scale-95 text-sm"
+              className="hidden md:flex items-center space-x-1.5 bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/40 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 px-3 py-2.5 rounded-xl font-semibold transition-all active:scale-95 text-sm"
               title="Voice Assistant"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 animate-pulse text-purple-600 dark:text-purple-400" viewBox="0 0 20 20" fill="currentColor">

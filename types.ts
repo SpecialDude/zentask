@@ -221,6 +221,7 @@ export interface PushSubscription {
   id: string;
   user_id: string;
   endpoint: string;
+  device_id?: string | null;
   p256dh_key: string;
   auth_key: string;
   device_name?: string;

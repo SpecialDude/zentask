@@ -6,7 +6,7 @@ import { getTodayStr } from './utils';
 import { useTheme, useAuth, useViewNavigation, useTasks, useQuickLists, useJira, useTaskSuggestions, useCategories } from './hooks';
 
 // Layout components
-import { Sidebar, Header } from './components/layout';
+import { Sidebar, Header, BottomNav } from './components/layout';
 
 // View components
 import { 
@@ -155,7 +155,7 @@ const App: React.FC = () => {
   });
 
   // Categories
-  const { categories, addCategory, updateCategory, removeCategory } = useCategories({
+  const { categories, addCategory, removeCategory } = useCategories({
     userId: session?.user?.id,
     showToast
   });
@@ -284,7 +284,7 @@ const App: React.FC = () => {
 
   // Loading state
   if (isLoading) return (
-    <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-[100dvh] items-center justify-center bg-slate-50 dark:bg-slate-950">
       <LoadingSpinner size="lg" message="Loading..." />
     </div>
   );
@@ -329,7 +329,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="flex h-[100dvh] overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Sidebar
         viewType={viewType}
         setViewType={(v) => { setViewType(v); setIsSidebarOpen(false); }}
@@ -353,7 +353,7 @@ const App: React.FC = () => {
           tasks={tasks}
         />
 
-        <div onScroll={handleContentScroll} className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8">
+        <div id="app-scroll" onScroll={handleContentScroll} className="flex-1 overflow-y-auto custom-scrollbar p-4 pb-24 md:p-8">
           {viewType === 'DASHBOARD' ? (
             <Dashboard
               tasks={tasks}
@@ -401,7 +401,6 @@ const App: React.FC = () => {
               categories={categories}
               onNameUpdate={setUserName}
               onAddCategory={addCategory}
-              onUpdateCategory={updateCategory}
               onRemoveCategory={removeCategory}
             />
           ) : viewType === 'LISTS' ? (
@@ -440,6 +439,9 @@ const App: React.FC = () => {
           onAddTask={() => { setIsFabOpen(false); handleOpenModal(); }}
           onOpenAI={() => { setIsFabOpen(false); setIsAIModalOpen(true); }}
         />
+
+        {/* Mobile bottom tab bar */}
+        <BottomNav viewType={viewType} setViewType={setViewType} />
 
 
 
