@@ -92,7 +92,7 @@ const QuickListEditorModal: React.FC<QuickListEditorModalProps> = ({ list, onClo
     return (
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-white dark:bg-slate-900 w-full max-w-2xl rounded-t-3xl md:rounded-3xl shadow-2xl border-t-8 max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-full md:zoom-in duration-300" style={{ borderColor: color }}>
+            <div className="relative bg-white dark:bg-slate-900 w-full max-w-2xl rounded-t-3xl md:rounded-3xl shadow-2xl border-t-8 max-h-[90dvh] flex flex-col animate-in slide-in-from-bottom-full md:zoom-in duration-300" style={{ borderColor: color }}>
 
                 {/* Header */}
                 <div className="px-4 py-3 md:px-6 md:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">

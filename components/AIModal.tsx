@@ -172,7 +172,7 @@ IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week'
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={handleRejectPlan}></div>
-        <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in duration-200 max-h-[85vh] flex flex-col">
+        <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in duration-200 max-h-[85dvh] flex flex-col">
           <div className="p-6 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center text-green-600">
@@ -225,7 +225,7 @@ IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week'
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose}></div>
-      <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in duration-200">
+      <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-y-auto custom-scrollbar animate-in zoom-in duration-200 max-h-[90dvh]">
         <div className="p-6 md:p-8 space-y-5">
           {/* Header */}
           <div className="flex items-center space-x-3">

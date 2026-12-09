@@ -30,11 +30,11 @@ const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, se
     <>
       {/* Mobile Overlay */}
       <div
-        className={`fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity md:hidden ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        className={`fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 transition-opacity md:hidden ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={onClose}
       ></div>
 
-      <aside className={`fixed md:static inset-y-0 left-0 w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col p-6 bg-white dark:bg-slate-900 z-50 transition-transform duration-300 transform ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
+      <aside className={`fixed md:static inset-y-0 left-0 w-64 border-r border-slate-200 dark:border-slate-800 flex flex-col p-6 bg-white dark:bg-slate-900 z-[60] md:z-auto transition-transform duration-300 transform ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
         <div className="flex items-center justify-between mb-10 px-2">
           <button
             onClick={() => { window.history.pushState({}, '', '/home'); window.location.href = '/home'; }}

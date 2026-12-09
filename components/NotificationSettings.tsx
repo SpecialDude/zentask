@@ -16,7 +16,8 @@ import {
   sendTestNotification,
   formatDeviceName,
   getRelativeTime,
-  registerServiceWorker
+  registerServiceWorker,
+  getDeviceId
 } from '../services/notificationService';
 import LoadingSpinner from './LoadingSpinner';
 import ConfirmationModal from './ConfirmationModal';
@@ -37,6 +38,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
   const [preferences, setPreferences] = useState<NotificationPreference[]>([]);
   const [subscriptions, setSubscriptions] = useState<PushSubscription[]>([]);
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
+  const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'settings' | 'devices'>('settings');
   const [confirmation, setConfirmation] = useState<{
     title: string;
@@ -45,6 +47,17 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
     variant: 'danger' | 'info' | 'warning';
     onConfirm: () => void;
   } | null>(null);
+
+  // Match THIS browser to its row. device_id is stable across endpoint
+  // rotations; the endpoint fallback covers rows created before device ids.
+  const isCurrentDevice = (sub: PushSubscription): boolean => {
+    if (currentDeviceId && sub.device_id === currentDeviceId) return true;
+    return !!currentEndpoint && sub.endpoint === currentEndpoint;
+  };
+
+  // Hide pre-upgrade rows that were switched off and have no device id: they
+  // can no longer identify a browser, so they could never be re-enabled.
+  const visibleSubscriptions = subscriptions.filter(sub => sub.device_id || sub.is_active);
 
   // Load initial data
   useEffect(() => {
@@ -67,8 +80,12 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
         setSubscriptions(subs);
         const endpoint = activeSub?.endpoint ?? null;
         setCurrentEndpoint(endpoint);
+        const deviceId = getDeviceId();
+        setCurrentDeviceId(deviceId);
         // "Subscribed" reflects THIS device: it has an active row in the DB.
-        const currentRow = subs.find(s => s.endpoint === endpoint);
+        const currentRow =
+          (deviceId ? subs.find(s => s.device_id === deviceId) : undefined) ??
+          (endpoint ? subs.find(s => s.endpoint === endpoint) : undefined);
         setIsSubscribed(!!currentRow && currentRow.is_active);
       }
     } catch (error) {
@@ -80,7 +97,9 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
   };
 
   const currentSubscriptionId = (): string | null => {
-    const row = subscriptions.find(s => s.endpoint === currentEndpoint);
+    const row =
+      (currentDeviceId ? subscriptions.find(s => s.device_id === currentDeviceId) : undefined) ??
+      (currentEndpoint ? subscriptions.find(s => s.endpoint === currentEndpoint) : undefined);
     return row?.id ?? null;
   };
 
@@ -182,12 +201,19 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
 
   const handleToggleDevice = async (sub: PushSubscription, isActive: boolean) => {
     try {
-      await updateSubscriptionActive(sub.id, isActive, isActive ? undefined : 'user');
-      setSubscriptions(prev => prev.map(s => s.id === sub.id ? { ...s, is_active: isActive } : s));
+      // Re-enabling this browser needs a live push subscription, not just a
+      // DB flag flip; register it so delivery actually resumes.
+      if (isActive && isCurrentDevice(sub)) {
+        await registerServiceWorker();
+        await subscribeToPush(userId);
+      } else {
+        await updateSubscriptionActive(sub.id, isActive, isActive ? undefined : 'user');
+      }
+      await loadData();
       showToast(`Notifications ${isActive ? 'enabled' : 'disabled'} for ${sub.device_name || 'device'}`, 'success');
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error toggling device:', error);
-      showToast('Failed to update device', 'error');
+      showToast(error.message || 'Failed to update device', 'error');
     }
   };
 
@@ -204,7 +230,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
   const performRemoveDevice = async (sub: PushSubscription) => {
     setConfirmation(null);
     try {
-      if (sub.endpoint === currentEndpoint) {
+      if (isCurrentDevice(sub)) {
         // Removing the current device also unsubscribes this browser
         await unsubscribeFromPush(userId);
       } else {
@@ -282,18 +308,10 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold mb-2">🔔 Push Notifications</h2>
-        <p className="text-slate-600 dark:text-slate-400">
-          Get notified about task reminders and MCP operations
-        </p>
-      </div>
-
-      {/* Enable/Disable Section */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
+      {/* Status */}
+      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h3 className="font-semibold text-lg">Notification Status</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
               {permission === 'granted' && isSubscribed
@@ -303,8 +321,9 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                 : '⚠️ Notifications are off for this device'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {isSubscribed && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Dev-only: the test button never ships in a production build. */}
+            {import.meta.env.DEV && isSubscribed && (
               <button
                 onClick={handleTestNotification}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
@@ -329,7 +348,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
         {permission === 'denied' && (
           <div className="mt-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
             <p className="text-sm text-red-800 dark:text-red-200">
-              <strong>Permission Blocked:</strong> You've blocked notifications for this site. 
+              <strong>Permission Blocked:</strong> You've blocked notifications for this site.
               To enable them, click the lock icon in your browser's address bar and allow notifications.
             </p>
           </div>
@@ -347,7 +366,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                Settings
+                Types
                 {activeTab === 'settings' && (
                   <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 dark:bg-indigo-400" />
                 )}
@@ -360,7 +379,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                Devices ({subscriptions.length})
+                Devices ({visibleSubscriptions.length})
                 {activeTab === 'devices' && (
                   <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 dark:bg-indigo-400" />
                 )}
@@ -408,7 +427,10 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                     </div>
                     <button
                       onClick={() => handleToggleType(pref.notification_type, !pref.enabled)}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      role="switch"
+                      aria-checked={pref.enabled}
+                      aria-label={`${getNotificationLabel(pref.notification_type)} notifications`}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
                         pref.enabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
                       }`}
                     >
@@ -427,36 +449,38 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
           {/* Devices Tab */}
           {activeTab === 'devices' && (
             <div className="space-y-3">
-              {subscriptions.length === 0 ? (
+              {visibleSubscriptions.length === 0 ? (
                 <div className="text-center py-12 text-slate-600 dark:text-slate-400">
                   No devices registered
                 </div>
               ) : (
-                subscriptions.map(sub => {
-                  const isCurrentDevice = sub.endpoint === currentEndpoint;
+                visibleSubscriptions.map(sub => {
+                  const isCurrent = isCurrentDevice(sub);
                   return (
                     <div
                       key={sub.id}
-                      className={`bg-white dark:bg-slate-800 rounded-lg border p-4 flex items-center justify-between ${
+                      className={`bg-white dark:bg-slate-800 rounded-xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${
                         sub.is_active
                           ? 'border-slate-200 dark:border-slate-700'
                           : 'border-slate-200 dark:border-slate-700 opacity-60'
                       }`}
                     >
-                      <div>
-                        <h4 className="font-medium flex items-center gap-2">
-                          {sub.device_name || formatDeviceName(sub.user_agent || '')}
-                          {isCurrentDevice && (
+                      <div className="min-w-0">
+                        <h4 className="font-medium flex items-center gap-2 flex-wrap">
+                          <span className="truncate">{sub.device_name || formatDeviceName(sub.user_agent || '')}</span>
+                          {isCurrent && (
                             <span className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-0.5 rounded-full">
                               This device
+                            </span>
+                          )}
+                          {!sub.is_active && (
+                            <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full">
+                              Off
                             </span>
                           )}
                         </h4>
                         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                           Added {getRelativeTime(sub.created_at)}
-                          {!sub.is_active && (
-                            <span className="text-slate-500 dark:text-slate-500"> · Off</span>
-                          )}
                         </p>
                         {sub.last_notified_at && (
                           <p className="text-xs text-slate-500 dark:text-slate-500 mt-0.5">
@@ -464,7 +488,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center justify-between gap-3 sm:justify-end">
                         <button
                           onClick={() => handleToggleDevice(sub, !sub.is_active)}
                           aria-label={sub.is_active ? 'Turn off notifications' : 'Turn on notifications'}

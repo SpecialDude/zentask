@@ -66,7 +66,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ onClose, onSave, initialData, pre
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-4 md:space-y-5 max-h-[80vh] overflow-y-auto custom-scrollbar">
+        <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-4 md:space-y-5 max-h-[80dvh] overflow-y-auto custom-scrollbar">
           <div className="space-y-1 md:space-y-2">
             <label className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-slate-400">Title</label>
             <input

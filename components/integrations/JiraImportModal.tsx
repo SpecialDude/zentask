@@ -54,7 +54,7 @@ const JiraImportModal: React.FC<JiraImportModalProps> = ({ issues, isLoading, pr
 
     return (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[85dvh]">
                 {/* Header */}
                 <div className="p-6 border-b border-slate-200 dark:border-slate-800 shrink-0">
                     <h3 className="text-lg font-bold text-slate-900 dark:text-white">

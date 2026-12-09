@@ -164,7 +164,7 @@ const QuickListDocumentEditor: React.FC<QuickListDocumentEditorProps> = ({
         <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center p-0 md:p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose}></div>
             <div
-                className="relative bg-white dark:bg-slate-900 w-full max-w-3xl rounded-t-3xl md:rounded-3xl shadow-2xl border-t-8 max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-full md:zoom-in duration-300"
+                className="relative bg-white dark:bg-slate-900 w-full max-w-3xl rounded-t-3xl md:rounded-3xl shadow-2xl border-t-8 max-h-[90dvh] flex flex-col animate-in slide-in-from-bottom-full md:zoom-in duration-300"
                 style={{ borderColor: color }}
                 onWheel={(e) => e.stopPropagation()}
             >

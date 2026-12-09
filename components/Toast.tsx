@@ -62,7 +62,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             </div>
 
             {/* Regular Toasts Container (Bottom Right) */}
-            <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm">
+            <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-sm">
                 {toasts.filter(t => !t.action).map(toast => (
                     <ToastItem key={toast.id} toast={toast} onDismiss={() => removeToast(toast.id)} />
                 ))}

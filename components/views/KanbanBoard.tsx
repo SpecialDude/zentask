@@ -259,7 +259,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
   );
 
   return (
-    <div className="flex space-x-6 h-full min-h-[calc(100vh-12rem)] pb-4 overflow-x-auto custom-scrollbar relative">
+    <div className="flex space-x-6 h-full min-h-[calc(100dvh-12rem)] pb-4 overflow-x-auto custom-scrollbar relative">
       {/* Mobile Drag Preview */}
       {touchDragging && isDraggingActive && (
         <div

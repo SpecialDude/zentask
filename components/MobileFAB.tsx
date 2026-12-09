@@ -14,7 +14,7 @@ interface MobileFABProps {
 
 const MobileFAB: React.FC<MobileFABProps> = ({ isOpen, isVisible, onToggle, onAddTask, onOpenAI }) => {
     return (
-        <div className="md:hidden fixed bottom-6 right-6 z-50">
+        <div className="md:hidden fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-6 z-50">
             {/* Expandable Options */}
             {isOpen && (
                 <>
