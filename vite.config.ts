@@ -28,7 +28,8 @@ const API_PREFIXES = [
   '/weekly-ladder',
   '/circles',
   '/notifications',
-  '/oauth',
+  // Anchored: a plain '/oauth' key would also proxy the SPA's /oauth-consent page.
+  '^/oauth/',
   '/.well-known',
 ];
 
