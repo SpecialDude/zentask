@@ -13,6 +13,9 @@ interface MobileFABProps {
 }
 
 const MobileFAB: React.FC<MobileFABProps> = ({ isOpen, isVisible, onToggle, onAddTask, onOpenAI }) => {
+    // When hidden the button slides down over the bottom tab bar; it must stop
+    // capturing taps there or it opens the menu instead of switching tabs.
+    const isHidden = !isVisible && !isOpen;
     return (
         <div className="md:hidden fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-6 z-50">
             {/* Expandable Options */}
@@ -49,8 +52,10 @@ const MobileFAB: React.FC<MobileFABProps> = ({ isOpen, isVisible, onToggle, onAd
             {/* Main FAB Button */}
             <button
                 onClick={onToggle}
-                className={`w-14 h-14 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-all duration-300 ${isOpen ? 'rotate-45' : ''} ${!isVisible && !isOpen ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'}`}
                 aria-label="Actions"
+                aria-hidden={isHidden || undefined}
+                tabIndex={isHidden ? -1 : 0}
+                className={`w-14 h-14 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-full shadow-lg flex items-center justify-center active:scale-95 transition-all duration-300 ${isOpen ? 'rotate-45' : ''} ${isHidden ? 'translate-y-24 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'}`}
             >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" viewBox="0 0 20 20" fill="currentColor">
                     <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
