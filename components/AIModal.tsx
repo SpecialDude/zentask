@@ -1,26 +1,36 @@
 
 import React, { useState, useCallback } from 'react';
-import { TaskStatus, TaskPriority, RecurrencePattern, TaskCategory } from '../types';
+import { TaskCategory } from '../types';
 import { scrollInputIntoView } from '../utils';
 import VoiceRecorder from './VoiceRecorder';
-import { callGeminiProxy, extractGeminiText } from '../services/geminiService';
+import { request } from '../services/apiClient';
 
 interface AIModalProps {
   onClose: () => void;
   onPlanGenerated: (tasks: any[]) => void;
   categories: TaskCategory[];
   initialMode?: InputMode;
+  date: string;
+}
+
+interface PlanResponse {
+  date: string;
+  timezone: string;
+  provider: string;
+  tasks: any[];
+  warnings: string[];
 }
 
 type InputMode = 'text' | 'voice';
 
-const AIModal: React.FC<AIModalProps> = ({ onClose, onPlanGenerated, categories, initialMode = 'text' }) => {
+const AIModal: React.FC<AIModalProps> = ({ onClose, onPlanGenerated, categories, initialMode = 'text', date }) => {
   const [input, setInput] = useState('');
   const [inputMode, setInputMode] = useState<InputMode>(initialMode);
   const [loading, setLoading] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewTasks, setPreviewTasks] = useState<any[] | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   const handleVoiceTranscript = useCallback((transcript: string) => {
     setInput(transcript);
@@ -32,68 +42,19 @@ const AIModal: React.FC<AIModalProps> = ({ onClose, onPlanGenerated, categories,
     setError(null);
 
     try {
-      const response = await callGeminiProxy({
-        contents: [{ role: 'user', parts: [{ text: `Convert this plan into a structured task list: "${input}"` }] }],
-        systemInstruction: {
-          parts: [{ text: `You are a productivity expert. Convert the user's messy notes into a structured list of tasks and subtasks for a single day. Return ONLY a JSON array of objects.
-Each object MUST have:
-- 'title' (string)
-- 'description' (string)
-- 'startTime' (optional, HH:mm format)
-- 'duration' (optional, number in minutes)
-- 'priority' (optional, one of: LOW, MEDIUM, HIGH, URGENT - infer from urgency words)
-- 'isRecurring' (optional boolean, true if task repeats regularly)
-- 'recurrencePattern' (optional, one of: DAILY, WEEKLY, MONTHLY, WEEKDAYS - only if isRecurring is true)
-- 'categoryId' (optional, string). Match the task context to one of the following user categories if highly appropriate. If no category fits perfectly, omit this field. User Categories: ${categories.length > 0 ? JSON.stringify(categories.map(c => ({id: c.id, name: c.name}))) : 'None available'}
-- 'subtasks' (optional, array of same structure)
-- 'date' (optional, YYYY-MM-DD format. If a date is mentioned or can be inferred, otherwise omit it. A task and its subtasks must share the same date. Today's date is ${new Date().toISOString().split('T')[0]})
-If you see a sequence, nest them appropriately. If a time is mentioned, include it. Infer priority from urgency cues.
-IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week', 'Monday', etc.) in task titles or descriptions. Once you infer the actual date, use the 'date' field instead. Keep titles and descriptions focused on the actual task, not when it occurs - unless the date context is essential for understanding the task.` }]
-        },
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                title: { type: 'STRING' },
-                description: { type: 'STRING' },
-                date: { type: 'STRING' },
-                categoryId: { type: 'STRING' },
-                startTime: { type: 'STRING' },
-                duration: { type: 'NUMBER' },
-                priority: { type: 'STRING' },
-                isRecurring: { type: 'BOOLEAN' },
-                recurrencePattern: { type: 'STRING' },
-                subtasks: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      title: { type: 'STRING' },
-                      description: { type: 'STRING' },
-                      date: { type: 'STRING' },
-                      categoryId: { type: 'STRING' },
-                      startTime: { type: 'STRING' },
-                      duration: { type: 'NUMBER' },
-                      priority: { type: 'STRING' },
-                    },
-                    required: ["title", "description"]
-                  }
-                }
-              },
-              required: ["title", "description"]
-            }
-          }
-        },
+      const response = await request<PlanResponse>('/ai/plan', {
+        method: 'POST',
+        body: { input: input.trim(), date, maxTasks: 40 },
       });
-
-      const generatedTasks = JSON.parse(extractGeminiText(response) || '[]');
-      setPreviewTasks(generatedTasks);
+      if (!response.tasks.length) {
+        setError(response.warnings.join(' ') || 'The AI did not return any tasks. Try adding more detail.');
+        return;
+      }
+      setWarnings(response.warnings || []);
+      setPreviewTasks(response.tasks);
     } catch (err: any) {
       console.error(err);
-      setError("Failed to generate plan. Please try being more specific or check your connection.");
+      setError(err?.message || 'Failed to generate a plan. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -113,6 +74,7 @@ IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week'
 
   const handleRejectPlan = () => {
     setPreviewTasks(null);
+    setWarnings([]);
   };
 
   const priorityColors: Record<string, string> = {
@@ -169,6 +131,11 @@ IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week'
 
   // Preview Mode
   if (previewTasks) {
+    const planDateLabel = new Date(date + 'T00:00:00').toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={handleRejectPlan}></div>
@@ -182,12 +149,19 @@ IMPORTANT: Do NOT include relative date references (like 'tomorrow', 'next week'
               </div>
               <div>
                 <h2 className="text-xl font-bold">Review Your Plan</h2>
-                <p className="text-sm text-slate-500">{previewTasks.length} tasks generated. Accept or discard?</p>
+                <p className="text-sm text-slate-500">{previewTasks.length} tasks for {planDateLabel}. Accept or discard?</p>
               </div>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
+            {warnings.length > 0 && (
+              <div className="p-3 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-xs rounded-xl space-y-1">
+                {warnings.map((warning) => (
+                  <p key={warning}>• {warning}</p>
+                ))}
+              </div>
+            )}
             {previewTasks.map((task, i) => renderPreviewTask(task))}
           </div>
 

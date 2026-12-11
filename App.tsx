@@ -540,6 +540,7 @@ const App: React.FC = () => {
             onPlanGenerated={(tasks) => handleAIPlanGenerated(tasks, selectedDate)} 
             categories={categories}
             initialMode={aiInitialMode}
+            date={selectedDate}
           />
         )}
 

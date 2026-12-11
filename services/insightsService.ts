@@ -4,7 +4,7 @@
  */
 
 import { Task, TaskStatus } from '../types';
-import { callGeminiProxy, extractGeminiText } from './geminiService';
+import { request } from './apiClient';
 
 export interface CarryOverPattern {
     reason: string;
@@ -265,14 +265,11 @@ Examples:
 Your insight (1-2 sentences max):`;
 
     try {
-        const response = await callGeminiProxy({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 200,
-            }
+        const response = await request<{ text: string }>('/ai/insights', {
+            method: 'POST',
+            body: { prompt },
         });
-        const generatedText = extractGeminiText(response).trim();
+        const generatedText = (response.text || '').trim();
 
         return generatedText || contextParts.join(', ');
     } catch (error) {

@@ -509,6 +509,9 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
                 status: TaskStatus.TODO, completion: 0, priority: t.priority,
                 parentId, createdAt: Date.now(), updatedAt: Date.now(),
                 categoryId: t.categoryId || null,
+                isRecurring: t.isRecurring || false,
+                recurrencePattern: t.recurrencePattern,
+                recurrenceEndDate: t.recurrenceEndDate,
             } as Task;
 
             let allTasks = [newTask];
