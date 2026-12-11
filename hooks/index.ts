@@ -12,4 +12,5 @@ export { useDebounce } from './useDebounce';
 export { useJira } from './useJira';
 export { useTaskSuggestions } from './useTaskSuggestions';
 export { useCategories } from './useCategories';
+export { useCircles } from './useCircles';
 

@@ -105,6 +105,16 @@
             background: #475569;
         }
 
+        /* Scrolls when content overflows, but never shows a scrollbar track */
+        .no-scrollbar {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
         /* Checkbox completion pop */
         @keyframes checkbox-pop {
             0% { transform: scale(0.3); opacity: 0.4; }

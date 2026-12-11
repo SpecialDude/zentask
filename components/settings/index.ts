@@ -1,5 +1,9 @@
 export { default as AccountSection } from './AccountSection';
+export { default as AchievementsSection } from './AchievementsSection';
 export { default as CategoriesSection } from './CategoriesSection';
 export { default as DataExportSection } from './DataExportSection';
 export { default as DeveloperSection } from './DeveloperSection';
 export { default as ZenRankCard } from './ZenRankCard';
+export { default as WeeklyRecapCard } from './WeeklyRecapCard';
+export { default as PrivacySection } from './PrivacySection';
+export { default as CirclesSection } from './CirclesSection';

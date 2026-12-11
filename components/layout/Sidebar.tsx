@@ -10,9 +10,10 @@ interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
   isAdmin?: boolean;
+  hasCircles?: boolean;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, setIsDarkMode, isOpen, onClose, isAdmin }) => {
+const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, setIsDarkMode, isOpen, onClose, isAdmin, hasCircles }) => {
   const NavItem = ({ id, label, icon }: { id: ViewType, label: string, icon: React.ReactNode }) => (
     <button
       onClick={() => { setViewType(id); onClose(); }}
@@ -54,7 +55,7 @@ const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, se
           </button>
         </div>
 
-        <nav className="flex-1 space-y-2">
+        <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2">
           <NavItem
             id="DASHBOARD"
             label="Dashboard"
@@ -81,6 +82,27 @@ const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, se
                 <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clipRule="evenodd" />
               </svg>}
             />
+          </div>
+
+          {/* Compete */}
+          <div className="pt-4 pb-2 space-y-2">
+            <div className="h-px bg-slate-200 dark:bg-slate-800 mx-4 mb-4"></div>
+            <NavItem
+              id="SUMMIT"
+              label="The Summit"
+              icon={<svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M3 13.5l1.4-6.6L8 9.4 10 4l2 5.4 3.6-2.5L17 13.5H3zm0 2h14v1.5a1 1 0 01-1 1H4a1 1 0 01-1-1v-1.5z" />
+              </svg>}
+            />
+            {hasCircles && (
+              <NavItem
+                id="CIRCLES"
+                label="Circles"
+                icon={<svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M7 9a3 3 0 100-6 3 3 0 000 6zm7 1a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM2.5 16a4.5 4.5 0 019 0v1h-9v-1zm12.2-4.5a4.5 4.5 0 014.3 4.5v1h-6.1v-1a6.5 6.5 0 00-1-3.4c.8-.7 1.8-1.1 2.8-1.1z" />
+                </svg>}
+              />
+            )}
           </div>
 
           {/* Integrations */}

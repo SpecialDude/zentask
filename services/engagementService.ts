@@ -17,6 +17,8 @@ import {
   EngagementEventName,
   EngagementStatus,
   NotificationPreference,
+  WeeklyReviewCompletion,
+  WeeklyReviewStatus,
 } from '../types';
 
 const FLUSH_DELAY_MS = 1500;
@@ -53,6 +55,20 @@ export const updateDailyPlanSettings = async (
   });
   return toDailyPlanSettings(pref);
 };
+
+// ==================== Weekly review completion ====================
+
+export const fetchWeeklyReviewStatus = (): Promise<WeeklyReviewStatus> =>
+  request<WeeklyReviewStatus>('/engagement/weekly-review');
+
+export const completeWeeklyReview = (input: {
+  week_start?: string;
+  reflection?: string;
+} = {}): Promise<WeeklyReviewCompletion> =>
+  request<WeeklyReviewCompletion>('/engagement/weekly-review', {
+    method: 'POST',
+    body: input,
+  });
 
 // ==================== Telemetry relay ====================
 
