@@ -228,7 +228,7 @@ const App: React.FC = () => {
   });
 
   // Categories
-  const { categories, addCategory, removeCategory } = useCategories({
+  const { categories, addCategory, updateCategory, removeCategory } = useCategories({
     userId: session?.user?.id,
     showToast
   });
@@ -529,6 +529,7 @@ const App: React.FC = () => {
               categories={categories}
               onNameUpdate={setUserName}
               onAddCategory={addCategory}
+              onUpdateCategory={updateCategory}
               onRemoveCategory={removeCategory}
               initialSection={settingsSection}
               onOpenCircle={handleOpenCircle}

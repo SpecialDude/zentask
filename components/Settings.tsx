@@ -10,7 +10,8 @@ interface SettingsProps {
     userName: string;
     onNameUpdate: (name: string) => void;
     categories: TaskCategory[];
-    onAddCategory: (name: string, color: string) => Promise<any>;
+    onAddCategory: (name: string, color: string, description?: string) => Promise<any>;
+    onUpdateCategory: (id: string, updates: Partial<TaskCategory>) => Promise<any>;
     onRemoveCategory: (id: string) => Promise<any>;
     initialSection?: SectionId;
     onOpenCircle?: (circleId: string) => void;
@@ -88,7 +89,7 @@ const SECTIONS: SectionMeta[] = [
 
 const Settings: React.FC<SettingsProps> = ({
     tasks, userEmail, userName, onNameUpdate,
-    categories, onAddCategory, onRemoveCategory, initialSection = 'account',
+    categories, onAddCategory, onUpdateCategory, onRemoveCategory, initialSection = 'account',
     onOpenCircle, onCirclesChanged, initialJoinCode, initialInviteToken, onDeepLinkHandled
 }) => {
     const [section, setSection] = useState<SectionId>(initialSection);
@@ -225,6 +226,7 @@ const Settings: React.FC<SettingsProps> = ({
                         <CategoriesSection
                             categories={categories}
                             onAddCategory={onAddCategory}
+                            onUpdateCategory={onUpdateCategory}
                             onRemoveCategory={onRemoveCategory}
                         />
                     )}

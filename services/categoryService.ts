@@ -17,12 +17,16 @@ export const getCategories = async (_userId: string): Promise<TaskCategory[]> =>
 };
 
 export const createCategory = async (
-    category: Pick<TaskCategory, 'name' | 'color'>
+    category: Pick<TaskCategory, 'name' | 'color'> & { description?: string | null }
 ): Promise<TaskCategory | null> => {
     try {
         return await request<TaskCategory>('/categories', {
             method: 'POST',
-            body: { name: category.name, color: category.color },
+            body: {
+                name: category.name,
+                description: category.description ?? null,
+                color: category.color,
+            },
         });
     } catch (error) {
         console.error('Error creating category:', errorMessage(error));

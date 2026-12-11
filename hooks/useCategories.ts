@@ -27,9 +27,9 @@ export function useCategories({ userId, showToast }: UseCategoriesOptions) {
         }
     }, [userId, fetchCategories]);
 
-    const addCategory = useCallback(async (name: string, color: string) => {
+    const addCategory = useCallback(async (name: string, color: string, description?: string) => {
         if (!userId) return null;
-        const newCat = await categoryService.createCategory({ name, color });
+        const newCat = await categoryService.createCategory({ name, color, description });
         if (newCat) {
             setCategories(prev => [...prev, newCat]);
             showToast?.('Category created', 'success');
