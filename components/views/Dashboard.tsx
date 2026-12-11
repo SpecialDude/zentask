@@ -1,13 +1,15 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Task, TaskStatus, TaskPriority, TaskCategory } from '../../types';
 import ProductivityInsights from '../ProductivityInsights';
 import WeeklyReviewModal from '../WeeklyReviewModal';
 import TimeBlockingSuggestion from '../TimeBlockingSuggestion';
 import { analyzeCarryOverPatterns } from '../../services/insightsService';
+import { getCrown } from '../../services/competitionService';
 
 interface DashboardProps {
     tasks: Task[];
     selectedDate: string;
+    userId: string;
     onTaskClick: (task: Task) => void;
     onGoToDate: (date: string) => void;
     onExtendSeries?: (task: Task) => void;
@@ -16,10 +18,19 @@ interface DashboardProps {
 
 type TimelineScale = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 
-const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick, onGoToDate, onExtendSeries, categories }) => {
+const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTaskClick, onGoToDate, onExtendSeries, categories }) => {
     const [timelineScale, setTimelineScale] = React.useState<TimelineScale>('DAY');
     const [isWeeklyReviewOpen, setIsWeeklyReviewOpen] = React.useState(false);
     const [dismissedSuggestions, setDismissedSuggestions] = React.useState<Set<string>>(new Set());
+    const [isZenKing, setIsZenKing] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        getCrown().then(({ data }) => {
+            if (!cancelled) setIsZenKing(data?.holder?.user_id === userId);
+        });
+        return () => { cancelled = true; };
+    }, [userId]);
 
     // Calculate insights for time-blocking suggestions
     const productivityInsights = useMemo(() => 
@@ -118,6 +129,41 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick,
             endingSoon
         };
     }, [tasks, selectedDate]);
+
+    // Copy that matches where the day actually stands instead of a fixed
+    // "you've tackled N tasks" line that reads oddly at zero.
+    const highlight = useMemo(() => {
+        const isToday = selectedDate === new Date().toISOString().split('T')[0];
+        const dayLabel = new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+        });
+        const streakLine = stats.streak > 0
+            ? `Keep your ${stats.streak}-day streak alive!`
+            : isToday
+                ? 'Complete a task today to start a streak.'
+                : '';
+
+        let summary: string;
+        if (stats.total === 0) {
+            summary = `Nothing planned for ${dayLabel} yet. Add a task to get the day moving.`;
+        } else if (stats.completed === 0) {
+            summary = `${stats.total === 1 ? 'One task is' : `${stats.total} tasks are`} planned for ${dayLabel} — check one off to get going.`;
+        } else {
+            summary = `You've completed ${stats.completed} of ${stats.total} ${stats.total === 1 ? 'task' : 'tasks'} planned for ${dayLabel}.`;
+        }
+        if (streakLine) summary = `${summary} ${streakLine}`;
+
+        const ringCaption = stats.total === 0
+            ? 'No tasks planned for this day yet.'
+            : stats.completed === stats.total
+                ? 'All tasks done — beautifully cleared.'
+                : stats.completed > 0
+                    ? 'Good momentum — keep it going.'
+                    : 'Check off your first task to start the ring.';
+
+        return { summary, ringCaption };
+    }, [stats, selectedDate]);
 
     // Timeline Data Aggregation
     const timelineData = useMemo(() => {
@@ -425,17 +471,31 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick,
         <div className="max-w-6xl mx-auto space-y-8 pb-12">
             {/* Welcome & Quick Stats */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="md:col-span-2 bg-gradient-to-br from-primary to-indigo-700 rounded-[2rem] p-8 text-white shadow-xl shadow-primary/20 flex flex-col justify-between min-h-[220px]">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <h2 className="text-3xl font-extrabold mb-2">My Productivity</h2>
+                <div className={`md:col-span-2 relative overflow-hidden bg-gradient-to-br from-primary to-indigo-700 rounded-[2rem] p-8 text-white flex flex-col justify-between min-h-[220px] ${isZenKing ? 'ring-2 ring-amber-300/80 shadow-2xl shadow-amber-500/25' : 'shadow-xl shadow-primary/20'}`}>
+                    {isZenKing && (
+                        <span aria-hidden className="pointer-events-none absolute -right-3 -bottom-10 hidden text-[130px] leading-none opacity-10 select-none md:inline">♛</span>
+                    )}
+                    <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-3 mb-2">
+                                <h2 className="text-3xl font-extrabold">My Productivity</h2>
+                                {isZenKing && (
+                                    <span
+                                        aria-label="You hold the Zen Crown — Zen King"
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-amber-300/20 border border-amber-200/50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-100"
+                                    >
+                                        <span aria-hidden className="text-sm leading-none text-amber-300">♛</span>
+                                        Zen King
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-indigo-100 text-sm max-w-md">
-                                On {new Date(selectedDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}, you've tackled {stats.total} tasks. Keep your {stats.streak}-day streak alive!
+                                {highlight.summary}
                             </p>
                         </div>
                         <button
                             onClick={() => setIsWeeklyReviewOpen(true)}
-                            className="px-4 py-2 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white font-semibold rounded-xl transition-all hover:scale-105 flex items-center gap-2 text-sm"
+                            className="shrink-0 self-start px-4 py-2 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white font-semibold rounded-xl transition-all hover:scale-105 flex items-center gap-2 text-sm"
                         >
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -443,7 +503,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick,
                             Weekly Review
                         </button>
                     </div>
-                    <div className="flex items-center gap-6 mt-6">
+                    <div className="relative flex items-center gap-6 mt-6">
                         <div className="flex flex-col">
                             <span className="text-3xl font-black">{stats.completionRate}%</span>
                             <span className="text-xs font-medium text-indigo-200 uppercase tracking-widest">Day Progress</span>
@@ -456,7 +516,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick,
                         <div className="h-12 w-px bg-white/20" />
                         <div className="flex flex-col">
                             <span className="text-3xl font-black">{stats.total}</span>
-                            <span className="text-xs font-medium text-indigo-200 uppercase tracking-widest">Tasks Today</span>
+                            <span className="text-xs font-medium text-indigo-200 uppercase tracking-widest">Tasks Planned</span>
                         </div>
                     </div>
                 </div>
@@ -485,7 +545,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, onTaskClick,
                         <span className="text-xl font-black text-slate-800 dark:text-slate-100">{stats.completionRate}%</span>
                     </div>
                     <p className="font-bold text-slate-800 dark:text-slate-100">Tasks Completed</p>
-                    <p className="text-xs text-slate-500 mt-1">Excellent progress this session!</p>
+                    <p className="text-xs text-slate-500 mt-1">{highlight.ringCaption}</p>
                 </div>
             </div>
 
