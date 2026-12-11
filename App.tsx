@@ -44,6 +44,70 @@ import { useToast } from './components/Toast';
 import OAuthConsent from './components/OAuthConsent';
 import { startEngagementTelemetry } from './services/engagementService';
 
+// /join/<code> and /invite/<token> deep links survive the auth detour. The URL
+// is scrubbed on mount, and email confirmation / Google sign-in come back as a
+// full page load (often in a new tab), so the pending link lives in localStorage
+// until CirclesSection consumes it.
+const DEEP_LINK_KEY = 'zentask.pendingDeepLink';
+const DEEP_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type PendingDeepLink = { kind: 'join' | 'invite'; value: string; savedAt: number };
+
+const savePendingDeepLink = (link: PendingDeepLink) => {
+  try {
+    localStorage.setItem(DEEP_LINK_KEY, JSON.stringify(link));
+  } catch {
+    // Storage can be unavailable (private mode); the in-memory copy still works.
+  }
+};
+
+const clearPendingDeepLink = () => {
+  try {
+    localStorage.removeItem(DEEP_LINK_KEY);
+  } catch {
+    // Nothing to clear if storage is unavailable.
+  }
+};
+
+const readPendingDeepLink = (): PendingDeepLink | null => {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(DEEP_LINK_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as PendingDeepLink;
+    if (parsed.kind !== 'join' && parsed.kind !== 'invite') throw new Error('bad kind');
+    if (!parsed.value || Date.now() - parsed.savedAt > DEEP_LINK_TTL_MS) {
+      clearPendingDeepLink();
+      return null;
+    }
+    return parsed;
+  } catch {
+    clearPendingDeepLink();
+    return null;
+  }
+};
+
+const capturePendingDeepLink = (): PendingDeepLink | null => {
+  const path = window.location.pathname;
+  const invite = path.match(/^\/invite\/([^/]+)\/?$/);
+  const join = path.match(/^\/join\/([^/]+)\/?$/);
+  if (invite) {
+    const link = { kind: 'invite' as const, value: decodeURIComponent(invite[1]), savedAt: Date.now() };
+    savePendingDeepLink(link);
+    return link;
+  }
+  if (join) {
+    const link = { kind: 'join' as const, value: decodeURIComponent(join[1]), savedAt: Date.now() };
+    savePendingDeepLink(link);
+    return link;
+  }
+  return readPendingDeepLink();
+};
+
 const App: React.FC = () => {
   const { showToast } = useToast();
 
@@ -100,14 +164,9 @@ const App: React.FC = () => {
   const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
   // /join/<code> and /invite/<token> links: captured before the URL is reset,
   // then handed to Settings → Circles once a session exists.
-  const [circleJoinCode, setCircleJoinCode] = useState<string | null>(() => {
-    const match = window.location.pathname.match(/^\/join\/([^/]+)\/?$/);
-    return match ? decodeURIComponent(match[1]) : null;
-  });
-  const [circleInviteToken, setCircleInviteToken] = useState<string | null>(() => {
-    const match = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
-    return match ? decodeURIComponent(match[1]) : null;
-  });
+  const [pendingDeepLink, setPendingDeepLink] = useState<PendingDeepLink | null>(capturePendingDeepLink);
+  const circleJoinCode = pendingDeepLink?.kind === 'join' ? pendingDeepLink.value : null;
+  const circleInviteToken = pendingDeepLink?.kind === 'invite' ? pendingDeepLink.value : null;
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
@@ -192,8 +251,8 @@ const App: React.FC = () => {
   }, [setViewType]);
 
   const handleDeepLinkHandled = useCallback(() => {
-    setCircleJoinCode(null);
-    setCircleInviteToken(null);
+    setPendingDeepLink(null);
+    clearPendingDeepLink();
   }, []);
 
   // Drop the /join and /invite paths from the URL after capturing them so a
@@ -315,6 +374,16 @@ const App: React.FC = () => {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // A pending circle link is why this visitor is here: show sign-in (the Auth
+  // screen links to sign-up) instead of the marketing page, once per link.
+  const deepLinkRedirectRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkRedirectRef.current || isLoading || session || !pendingDeepLink) return;
+    if (currentRoute !== 'home') return;
+    deepLinkRedirectRef.current = true;
+    navigateTo('login');
+  }, [isLoading, session, pendingDeepLink, currentRoute, navigateTo]);
 
   // Handle deep links from push notifications: /?date=YYYY-MM-DD&task=<id>
   // Opens the date and the task detail modal once the task is loaded.
