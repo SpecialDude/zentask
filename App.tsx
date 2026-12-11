@@ -485,6 +485,7 @@ const App: React.FC = () => {
             <Dashboard
               tasks={tasks}
               selectedDate={selectedDate}
+              userId={session.user.id}
               categories={categories}
               onTaskClick={(t) => { setSelectedDate(t.date); setViewType('LIST'); }}
               onGoToDate={(d) => { setSelectedDate(d); setViewType('LIST'); }}
