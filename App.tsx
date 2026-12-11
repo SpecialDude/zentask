@@ -138,7 +138,7 @@ const App: React.FC = () => {
     carryOverTask,
     extendRecurringSeries,
     endRecurringSeries,
-    handleAIPlanGenerated,
+    applyAIOperations,
     reparentTask,
     refetchTasks,
     celebration,
@@ -537,10 +537,11 @@ const App: React.FC = () => {
         {isAIModalOpen && (
           <AIModal 
             onClose={() => setIsAIModalOpen(false)} 
-            onPlanGenerated={(tasks) => handleAIPlanGenerated(tasks, selectedDate)} 
+            onApplyOperations={(operations) => applyAIOperations(operations, selectedDate)} 
             categories={categories}
             initialMode={aiInitialMode}
             date={selectedDate}
+            tasks={filteredTasks}
           />
         )}
 
