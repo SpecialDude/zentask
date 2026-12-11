@@ -12,6 +12,7 @@ import {
   updateQuietHours,
   updateReminderMinutes,
   removeSubscription,
+  renameSubscription,
   updateSubscriptionActive,
   sendTestNotification,
   formatDeviceName,
@@ -40,6 +41,9 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
   const [currentDeviceId, setCurrentDeviceId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'settings' | 'devices'>('settings');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [isRenaming, setIsRenaming] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     title: string;
     message: string;
@@ -217,6 +221,35 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
     }
   };
 
+  const startRename = (sub: PushSubscription) => {
+    setRenamingId(sub.id);
+    setRenameDraft(sub.device_name || formatDeviceName(sub.user_agent || ''));
+  };
+
+  const cancelRename = () => {
+    setRenamingId(null);
+    setRenameDraft('');
+  };
+
+  const handleRenameDevice = async (sub: PushSubscription) => {
+    const name = renameDraft.trim();
+    setIsRenaming(true);
+    try {
+      const updated = await renameSubscription(sub.id, name || null);
+      setSubscriptions(prev =>
+        prev.map(row => (row.id === sub.id ? { ...row, device_name: updated.device_name } : row))
+      );
+      setRenamingId(null);
+      setRenameDraft('');
+      showToast(name ? 'Device renamed' : 'Device name reset', 'success');
+    } catch (error) {
+      console.error('Error renaming device:', error);
+      showToast('Failed to rename device', 'error');
+    } finally {
+      setIsRenaming(false);
+    }
+  };
+
   const handleRemoveDevice = (sub: PushSubscription) => {
     setConfirmation({
       title: 'Remove device?',
@@ -246,8 +279,13 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
 
   const handleTestNotification = async () => {
     try {
-      await sendTestNotification();
-      showToast('Test notification sent!', 'success');
+      const result = await sendTestNotification(currentEndpoint);
+      showToast(
+        result.local
+          ? 'Shown locally — server push is not configured here'
+          : 'Test notification sent through the push service!',
+        result.local ? 'info' : 'success'
+      );
     } catch (error: any) {
       console.error('Error sending test notification:', error);
       showToast(error.message || 'Failed to send test notification', 'error');
@@ -326,13 +364,12 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {/* Dev-only: the test button never ships in a production build. */}
-            {import.meta.env.DEV && isSubscribed && (
+            {isSubscribed && (
               <button
                 onClick={handleTestNotification}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
               >
-                Test
+                Send test
               </button>
             )}
             <button
@@ -470,19 +507,52 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                       }`}
                     >
                       <div className="min-w-0">
-                        <h4 className="font-medium flex items-center gap-2 flex-wrap">
-                          <span className="truncate">{sub.device_name || formatDeviceName(sub.user_agent || '')}</span>
-                          {isCurrent && (
-                            <span className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-0.5 rounded-full">
-                              This device
-                            </span>
-                          )}
-                          {!sub.is_active && (
-                            <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full">
-                              Off
-                            </span>
-                          )}
-                        </h4>
+                        {renamingId === sub.id ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              handleRenameDevice(sub);
+                            }}
+                            className="flex items-center gap-2"
+                          >
+                            <input
+                              autoFocus
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              maxLength={80}
+                              aria-label="Device name"
+                              className="min-w-0 flex-1 px-2 py-1 text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700"
+                            />
+                            <button
+                              type="submit"
+                              disabled={isRenaming}
+                              className="px-2.5 py-1 text-sm rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+                            >
+                              {isRenaming ? 'Saving...' : 'Save'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelRename}
+                              className="px-2.5 py-1 text-sm rounded-lg border border-slate-300 dark:border-slate-600"
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        ) : (
+                          <h4 className="font-medium flex items-center gap-2 flex-wrap">
+                            <span className="truncate">{sub.device_name || formatDeviceName(sub.user_agent || '')}</span>
+                            {isCurrent && (
+                              <span className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-0.5 rounded-full">
+                                This device
+                              </span>
+                            )}
+                            {!sub.is_active && (
+                              <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full">
+                                Off
+                              </span>
+                            )}
+                          </h4>
+                        )}
                         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                           Added {getRelativeTime(sub.created_at)}
                         </p>
@@ -492,27 +562,35 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-3 sm:justify-end">
-                        <button
-                          onClick={() => handleToggleDevice(sub, !sub.is_active)}
-                          aria-label={sub.is_active ? 'Turn off notifications' : 'Turn on notifications'}
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                            sub.is_active ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                              sub.is_active ? 'translate-x-6' : 'translate-x-1'
+                      {renamingId !== sub.id && (
+                        <div className="flex items-center justify-between gap-3 sm:justify-end">
+                          <button
+                            onClick={() => startRename(sub)}
+                            className="px-3 py-1.5 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                          >
+                            Rename
+                          </button>
+                          <button
+                            onClick={() => handleToggleDevice(sub, !sub.is_active)}
+                            aria-label={sub.is_active ? 'Turn off notifications' : 'Turn on notifications'}
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                              sub.is_active ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
                             }`}
-                          />
-                        </button>
-                        <button
-                          onClick={() => handleRemoveDevice(sub)}
-                          className="px-3 py-1.5 rounded-lg text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                        >
-                          Remove
-                        </button>
-                      </div>
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                sub.is_active ? 'translate-x-6' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                          <button
+                            onClick={() => handleRemoveDevice(sub)}
+                            className="px-3 py-1.5 rounded-lg text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })

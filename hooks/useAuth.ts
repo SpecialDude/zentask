@@ -5,7 +5,7 @@
  * services/authClient and restores it with GET /auth/session on mount.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
     AuthSession,
     getUser,
@@ -36,15 +36,10 @@ async function ensureTimezone(current?: string) {
 
 // After a session is established, ask the browser to repair any push
 // subscription that FCM rotated or invalidated (410 Gone) while the app was
-// closed. Runs after an initial delay so it never blocks first paint, and only
-// ever auto-re-enables rows the server marked 'gone' (never a user 'user' turn-off).
-async function reconcilePushForUser(userId: string) {
-    try {
-        setTimeout(() => reconcilePushSubscription(userId), 3000);
-    } catch (error) {
-        console.error('Failed to schedule push reconcile:', error);
-    }
-}
+// closed. Only ever auto-re-enables rows the server marked 'gone' (never a 'user'
+// turn-off). A focus/visibility pass repeats this on return to the tab, throttled
+// so it costs at most one reconcile per interval per session.
+const RECONCILE_INTERVAL_MS = 5 * 60 * 1000;
 
 export function useAuth() {
     const [session, setSession] = useState<AuthSession | null>(null);
@@ -52,6 +47,14 @@ export function useAuth() {
     const [isLoading, setIsLoading] = useState(true);
     const [isAdmin, setIsAdmin] = useState(false);
     const reconciledUserRef = useRef<string | null>(null);
+    const lastReconcileRef = useRef(0);
+
+    const reconcile = useCallback((userId: string, force = false) => {
+        const now = Date.now();
+        if (!force && now - lastReconcileRef.current < RECONCILE_INTERVAL_MS) return;
+        lastReconcileRef.current = now;
+        reconcilePushSubscription(userId);
+    }, []);
 
     useEffect(() => {
         let disposed = false;
@@ -68,10 +71,13 @@ export function useAuth() {
                 ensureTimezone(metadata.timezone as string | undefined);
                 if (reconciledUserRef.current !== next.user.id) {
                     reconciledUserRef.current = next.user.id;
-                    reconcilePushForUser(next.user.id);
+                    lastReconcileRef.current = 0;
+                    // Delay the first pass so it never competes with first paint.
+                    setTimeout(() => reconcile(next.user.id, true), 3000);
                 }
             } else {
                 reconciledUserRef.current = null;
+                lastReconcileRef.current = 0;
             }
         });
 
@@ -83,11 +89,26 @@ export function useAuth() {
             disposed = true;
             unsubscribe();
         };
-    }, []);
+    }, [reconcile]);
+
+    useEffect(() => {
+        const maybeReconcile = () => {
+            if (document.visibilityState !== 'visible') return;
+            const userId = reconciledUserRef.current;
+            if (userId) reconcile(userId);
+        };
+        document.addEventListener('visibilitychange', maybeReconcile);
+        window.addEventListener('focus', maybeReconcile);
+        return () => {
+            document.removeEventListener('visibilitychange', maybeReconcile);
+            window.removeEventListener('focus', maybeReconcile);
+        };
+    }, [reconcile]);
 
     const signOut = async () => {
         await apiSignOut();
         reconciledUserRef.current = null;
+        lastReconcileRef.current = 0;
     };
 
     const user: AuthUser | null = session?.user
