@@ -54,7 +54,7 @@ const Sidebar: React.FC<SidebarProps> = ({ viewType, setViewType, isDarkMode, se
           </button>
         </div>
 
-        <nav className="flex-1 space-y-2">
+        <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-2">
           <NavItem
             id="DASHBOARD"
             label="Dashboard"
