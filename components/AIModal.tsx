@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Task, TaskCategory } from '../types';
 import { scrollInputIntoView } from '../utils';
 import VoiceRecorder from './VoiceRecorder';
@@ -27,6 +27,28 @@ interface AIModalProps {
 }
 
 type InputMode = 'text' | 'voice';
+
+const MAX_COMPOSER_HEIGHT = 200;
+const DRAFT_SAVE_DELAY_MS = 200;
+
+const draftStorageKey = (date: string) => `zentask.ai.draft.${date}`;
+
+const readStoredDraft = (key: string): string => {
+  try {
+    return localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+const persistDraft = (key: string, value: string) => {
+  try {
+    if (value.trim()) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage can be unavailable (private mode); typing still works.
+  }
+};
 
 interface PendingTurn {
   turnId: string;
@@ -122,7 +144,7 @@ const AIModal: React.FC<AIModalProps> = ({
   date,
   tasks,
 }) => {
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => readStoredDraft(draftStorageKey(date)));
   const [inputMode, setInputMode] = useState<InputMode>(initialMode);
   const [conversations, setConversations] = useState<AIConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -136,8 +158,45 @@ const AIModal: React.FC<AIModalProps> = ({
   const [titleDraft, setTitleDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef(input);
 
   const storageKey = `zentask.ai.thread.${date}`;
+  const draftKey = draftStorageKey(date);
+
+  // Grow with the text up to MAX_COMPOSER_HEIGHT, then scroll inside the box.
+  const resizeComposer = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const borders = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.min(el.scrollHeight + borders, MAX_COMPOSER_HEIGHT)}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    inputRef.current = input;
+    resizeComposer();
+  }, [input, resizeComposer]);
+
+  // Keep the unsent draft across closes and reloads: debounced writes, flushed
+  // on pagehide/unmount so the last keystroke still lands.
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => persistDraft(draftKey, inputRef.current),
+      DRAFT_SAVE_DELAY_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [draftKey, input]);
+
+  useEffect(() => {
+    const flush = () => persistDraft(draftKey, inputRef.current);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [draftKey]);
+
   const currentConversation = useMemo(
     () => conversations.find((c) => c.id === conversationId) ?? null,
     [conversations, conversationId]
@@ -764,7 +823,8 @@ const AIModal: React.FC<AIModalProps> = ({
 
           <div className="flex items-end gap-2">
             <textarea
-              className="flex-1 bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-purple-500 focus:ring-0 rounded-2xl px-4 py-3 text-sm transition-all outline-none resize-none min-h-[52px] max-h-32 disabled:opacity-60"
+              ref={textareaRef}
+              className="flex-1 bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-purple-500 focus:ring-0 rounded-2xl px-4 py-3 text-sm transition-colors outline-none resize-none min-h-[52px] overflow-y-auto disabled:opacity-60"
               placeholder={
                 loadingThread
                   ? 'Loading this conversation…'
