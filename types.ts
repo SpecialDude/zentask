@@ -322,6 +322,7 @@ export enum NotificationType {
   DAILY_PLAN = 'daily_plan',
   CIRCLE_INVITE = 'circle_invite',
   CIRCLE_ACTIVITY = 'circle_activity',
+  PRODUCT_UPDATES = 'product_updates',
 }
 
 export enum NotificationStatus {

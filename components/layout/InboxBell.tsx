@@ -87,6 +87,14 @@ const InboxBell: React.FC<InboxBellProps> = ({ onOpenCircles }) => {
     if (item.kind === 'circle_invite') {
       setOpen(false);
       onOpenCircles();
+    } else if (item.kind === 'broadcast') {
+      const url = typeof item.data?.url === 'string' ? item.data.url : '/';
+      setOpen(false);
+      if (url.startsWith('/')) {
+        window.location.assign(url);
+      } else {
+        window.open(url, '_blank', 'noopener');
+      }
     }
   };
 
@@ -144,7 +152,7 @@ const InboxBell: React.FC<InboxBellProps> = ({ onOpenCircles }) => {
             {error && <p className="px-4 py-4 text-sm text-red-600">{error}</p>}
             {inbox && inbox.items.length === 0 && (
               <p className="px-4 py-6 text-sm text-slate-500">
-                Nothing here yet. Circle invites will show up here.
+                Nothing here yet. Circle invites and product updates will show up here.
               </p>
             )}
             {inbox?.items.map((item, index) => (
