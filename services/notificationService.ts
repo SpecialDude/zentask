@@ -364,6 +364,17 @@ export const removeSubscription = async (subscriptionId: string): Promise<void> 
   }
 };
 
+// Rename a device (or reset to the detected name with null).
+export const renameSubscription = async (
+  subscriptionId: string,
+  deviceName: string | null
+): Promise<PushSubscription> => {
+  return request<PushSubscription>(`/push/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    method: 'PATCH',
+    body: { device_name: deviceName },
+  });
+};
+
 // ==================== Notification Preferences ====================
 
 export const fetchNotificationPreferences = async (_userId?: string): Promise<NotificationPreference[]> => {
@@ -428,13 +439,49 @@ export const updateReminderMinutes = async (
 
 // ==================== Test Notification ====================
 
-export const sendTestNotification = async (): Promise<void> => {
+export interface TestNotificationResult {
+  sent: number;
+  failed: number;
+  /** True when the API could not deliver and a local preview was shown instead. */
+  local: boolean;
+}
+
+// Delivers through the real push pipeline (same path as reminders), so it
+// proves VAPID config, stored keys and the push service. `endpoint` scopes the
+// test to this browser. In dev, an API without VAPID keys falls back to a local
+// preview so permission and service-worker display can still be checked.
+export const sendTestNotification = async (
+  endpoint?: string | null
+): Promise<TestNotificationResult> => {
   const permission = checkNotificationPermission();
-  
+
   if (permission !== 'granted') {
     throw new Error('Notification permission not granted');
   }
 
+  let result: { sent: number; failed: number };
+  try {
+    result = await request<{ sent: number; failed: number }>('/push/test', {
+      method: 'POST',
+      body: endpoint ? { endpoint } : {},
+    });
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      await showLocalTestNotification();
+      return { sent: 0, failed: 0, local: true };
+    }
+    throw error;
+  }
+
+  if (result.sent > 0) return { ...result, local: false };
+  throw new Error(
+    result.failed > 0
+      ? 'The push service rejected the test. This device will refresh its subscription on the next visit.'
+      : 'No active device matched the test notification.'
+  );
+};
+
+async function showLocalTestNotification(): Promise<void> {
   const registration = await getServiceWorkerRegistration();
   if (!registration) {
     throw new Error('Service worker not registered');
@@ -443,7 +490,7 @@ export const sendTestNotification = async (): Promise<void> => {
   // Use a unique tag per test: a fixed tag would silently replace the previous
   // test notification (still displayed) instead of showing a fresh popup.
   const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
-    body: 'This is a test notification. If you see this, push notifications are working!',
+    body: 'This is a local preview. The server push pipeline is not configured here.',
     icon: '/icon-512.png',
     badge: '/icon-512.png',
     tag: `test-notification-${Date.now()}`,
@@ -456,7 +503,7 @@ export const sendTestNotification = async (): Promise<void> => {
     vibrate: [200, 100, 200]
   };
   await registration.showNotification('ZenTask Test Notification', options);
-};
+}
 
 // ==================== Utility Functions ====================
 
