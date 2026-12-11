@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Task, TaskStatus, RecurrencePattern } from '../types';
 import { generateId, getTodayStr, getStatusFromProgress } from '../utils';
 import * as taskService from '../services/taskService';
+import type { AIApplyResult, AIOperation, AITaskDraft } from '../services/aiConversationService';
 import { celebrateDayComplete, celebrateMilestone, isDayFullyCleared } from '../utils/confetti';
 import { checkTaskMilestone, countAllCompleted } from '../utils/productivityUtils';
 
@@ -497,46 +498,67 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
         showToast('Recurring series ended', 'success');
     }, [tasks, showToast]);
 
-    // Handle AI-generated plan
-    const handleAIPlanGenerated = useCallback(async (generatedTasks: any[], taskDate: string) => {
-        if (!userId) return;
+    // Apply the operations an AI turn proposed, then resync from the server so
+    // cascaded deletes and server-side normalization land in state too.
+    const applyAIOperations = useCallback(async (
+        operations: AIOperation[],
+        taskDate: string
+    ): Promise<AIApplyResult> => {
+        const result: AIApplyResult = { applied: [], failed: [] };
+        if (!userId) return result;
 
-        const processTask = (t: any, parentId: string | null = null): Task[] => {
+        const buildTasks = (draft: AITaskDraft, parentId: string | null): Task[] => {
             const taskId = generateId();
-            const newTask: Task = {
-                id: taskId, user_id: userId, title: t.title, description: t.description || '',
-                date: t.date || taskDate, startTime: t.startTime || '', duration: t.duration || 0,
-                status: TaskStatus.TODO, completion: 0, priority: t.priority,
+            const task: Task = {
+                id: taskId, user_id: userId, title: draft.title, description: draft.description || '',
+                date: draft.date || taskDate, startTime: draft.startTime || '', duration: draft.duration || 0,
+                status: TaskStatus.TODO, completion: 0, priority: draft.priority,
                 parentId, createdAt: Date.now(), updatedAt: Date.now(),
-                categoryId: t.categoryId || null,
-                isRecurring: t.isRecurring || false,
-                recurrencePattern: t.recurrencePattern,
-                recurrenceEndDate: t.recurrenceEndDate,
+                categoryId: draft.categoryId || null,
+                isRecurring: draft.isRecurring || false,
+                recurrencePattern: draft.recurrencePattern,
+                recurrenceEndDate: draft.recurrenceEndDate,
             } as Task;
-
-            let allTasks = [newTask];
-            if (t.subtasks?.length > 0) {
-                for (const sub of t.subtasks) {
-                    allTasks = [...allTasks, ...processTask(sub, taskId)];
-                }
-            }
-            return allTasks;
+            const subtasks = (draft.subtasks || []).flatMap((sub) => buildTasks(sub, taskId));
+            return [task, ...subtasks];
         };
 
-        const tasksToAdd: Task[] = [];
-        for (const t of generatedTasks) {
-            tasksToAdd.push(...processTask(t));
+        for (const operation of operations) {
+            if (operation.action === 'CREATE') {
+                const created = buildTasks(operation.task, operation.parentId ?? null);
+                const { error } = await taskService.insertTasks(created);
+                if (error) {
+                    result.failed.push({ action: 'CREATE', title: operation.task.title, error: error.message });
+                } else {
+                    result.applied.push({
+                        action: 'CREATE',
+                        title: operation.task.title,
+                        ids: created.map((task) => task.id),
+                    });
+                }
+            } else if (operation.action === 'UPDATE') {
+                const { error } = await taskService.updateTaskInDb(
+                    operation.taskId,
+                    operation.changes as unknown as Partial<Task>
+                );
+                if (error) {
+                    result.failed.push({ action: 'UPDATE', taskId: operation.taskId, error: error.message });
+                } else {
+                    result.applied.push({ action: 'UPDATE', taskId: operation.taskId });
+                }
+            } else {
+                const { error } = await taskService.deleteTaskFromDb(operation.taskId);
+                if (error && error.status !== 404) {
+                    result.failed.push({ action: 'DELETE', taskId: operation.taskId, error: error.message });
+                } else {
+                    result.applied.push({ action: 'DELETE', taskId: operation.taskId });
+                }
+            }
         }
 
-        const { error } = await taskService.insertTasks(tasksToAdd);
-        if (error) {
-            showToast('Failed to save AI-generated tasks', 'error');
-            return;
-        }
-
-        showToast(`Added ${tasksToAdd.length} tasks from AI plan!`, 'success');
-        setTasks(prev => [...prev, ...tasksToAdd]);
-    }, [userId, showToast]);
+        if (result.applied.length > 0) await refetchTasks();
+        return result;
+    }, [userId, refetchTasks]);
 
     // Reparent a task - change its parentId
     const reparentTask = useCallback(async (taskId: string, newParentId: string | null) => {
@@ -590,7 +612,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
         carryOverTask,
         extendRecurringSeries,
         endRecurringSeries,
-        handleAIPlanGenerated,
+        applyAIOperations,
         syncParents,
         reparentTask,
         refetchTasks

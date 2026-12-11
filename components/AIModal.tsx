@@ -1,307 +1,814 @@
-
-import React, { useState, useCallback } from 'react';
-import { TaskCategory } from '../types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Task, TaskCategory } from '../types';
 import { scrollInputIntoView } from '../utils';
 import VoiceRecorder from './VoiceRecorder';
-import { request } from '../services/apiClient';
+import {
+  AIApplyResult,
+  AIConversationSummary,
+  AIMessage,
+  AIOperation,
+  AITaskDraft,
+  createConversation,
+  deleteConversation,
+  fetchConversation,
+  listConversations,
+  recordTurnOutcome,
+  renameConversation,
+  sendTurn,
+} from '../services/aiConversationService';
 
 interface AIModalProps {
   onClose: () => void;
-  onPlanGenerated: (tasks: any[]) => void;
+  onApplyOperations: (operations: AIOperation[]) => Promise<AIApplyResult>;
   categories: TaskCategory[];
   initialMode?: InputMode;
   date: string;
-}
-
-interface PlanResponse {
-  date: string;
-  timezone: string;
-  provider: string;
-  tasks: any[];
-  warnings: string[];
+  tasks: Task[];
 }
 
 type InputMode = 'text' | 'voice';
 
-const AIModal: React.FC<AIModalProps> = ({ onClose, onPlanGenerated, categories, initialMode = 'text', date }) => {
+interface PendingTurn {
+  turnId: string;
+  message: string;
+  operations: AIOperation[];
+  warnings: string[];
+}
+
+// The latest proposal decides the composer state: an assistant turn that still
+// has no recorded outcome is the one awaiting apply or dismiss.
+const pendingFromThread = (threadMessages: AIMessage[]): PendingTurn | null => {
+  for (let index = threadMessages.length - 1; index >= 0; index -= 1) {
+    const message = threadMessages[index];
+    if (message.role !== 'assistant') continue;
+    if (message.outcome != null || message.operations.length === 0) return null;
+    return {
+      turnId: message.id,
+      message: message.content,
+      operations: message.operations,
+      warnings: message.warnings,
+    };
+  }
+  return null;
+};
+
+const priorityClasses: Record<string, string> = {
+  LOW: 'bg-slate-100 text-slate-600',
+  MEDIUM: 'bg-blue-100 text-blue-600',
+  HIGH: 'bg-orange-100 text-orange-600',
+  URGENT: 'bg-red-100 text-red-600',
+};
+
+// Only fields the operations contract can change, in the order they matter.
+const changeLabels: Record<string, string> = {
+  title: 'Title',
+  description: 'Description',
+  startTime: 'Start',
+  duration: 'Duration',
+  priority: 'Priority',
+  categoryId: 'Category',
+  isRecurring: 'Recurring',
+  recurrencePattern: 'Repeats',
+  recurrenceEndDate: 'Repeat ends',
+};
+
+const dateLabel = (value: string) =>
+  new Date(`${value}T00:00:00`).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+
+const formatValue = (field: string, value: unknown, categories: TaskCategory[]): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (field === 'categoryId') return categories.find((c) => c.id === value)?.name ?? 'Unknown';
+  if (field === 'duration') return `${value} min`;
+  if (field === 'isRecurring') return value ? 'Yes' : 'No';
+  if (field === 'priority' || field === 'recurrencePattern') return String(value).toLowerCase();
+  return String(value);
+};
+
+const GLYPHS: Record<string, string> = {
+  sparkles: 'M13 10V3L4 14h7v7l9-11h-7z',
+  close: 'M6 18L18 6M6 6l12 12',
+  edit: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z',
+  trash: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
+  chat: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z',
+  keyboard: 'M3 5h18v14H3V5zm3 3v2h2V8H6zm4 0v2h2V8h-2zm4 0v2h2V8h-2zm4 0v2h2V8h-2zM6 12v2h2v-2H6zm4 0v2h2v-2h-2zm4 0v2h2v-2h-2zm4 0v2h2v-2h-2zM6 15v2h12v-2H6z',
+  mic: 'M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z',
+  send: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8',
+  error: 'M12 9v2m0 4h.01M5.07 19h13.86a2 2 0 001.74-2.99l-6.93-12a2 2 0 00-3.48 0l-6.93 12A2 2 0 005.07 19z',
+  addTask: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
+};
+
+const Glyph: React.FC<{ name: string; className?: string }> = ({ name, className = 'h-5 w-5' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path strokeLinecap="round" strokeLinejoin="round" d={GLYPHS[name]} />
+  </svg>
+);
+
+const AIModal: React.FC<AIModalProps> = ({
+  onClose,
+  onApplyOperations,
+  categories,
+  initialMode = 'text',
+  date,
+  tasks,
+}) => {
   const [input, setInput] = useState('');
   const [inputMode, setInputMode] = useState<InputMode>(initialMode);
+  const [conversations, setConversations] = useState<AIConversationSummary[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<AIMessage[]>([]);
+  const [pendingTurn, setPendingTurn] = useState<PendingTurn | null>(null);
+  const [lastResult, setLastResult] = useState<AIApplyResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [isAccepting, setIsAccepting] = useState(false);
+  const [loadingThread, setLoadingThread] = useState(true);
+  const [isApplying, setIsApplying] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [previewTasks, setPreviewTasks] = useState<any[] | null>(null);
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const storageKey = `zentask.ai.thread.${date}`;
+  const currentConversation = useMemo(
+    () => conversations.find((c) => c.id === conversationId) ?? null,
+    [conversations, conversationId]
+  );
+
+  const remember = (id: string | null) => {
+    if (id) localStorage.setItem(storageKey, id);
+    else localStorage.removeItem(storageKey);
+  };
+
+  const refreshList = useCallback(async () => {
+    try {
+      setConversations(await listConversations(date));
+    } catch {
+      // A stale list is harmless; the thread pane still works.
+    }
+  }, [date]);
+
+  const openThread = useCallback(
+    async (id: string) => {
+      setLoadingThread(true);
+      try {
+        setConversationId(id);
+        remember(id);
+        const thread = await fetchConversation(id);
+        setMessages(thread.messages);
+        setPendingTurn(pendingFromThread(thread.messages));
+      } catch (err: any) {
+        setError(err?.message || 'Failed to load this conversation.');
+      } finally {
+        setLoadingThread(false);
+      }
+    },
+    // remember closes over storageKey/date
+    [storageKey]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingThread(true);
+    (async () => {
+      try {
+        const list = await listConversations(date);
+        if (cancelled) return;
+        setConversations(list);
+        const stored = localStorage.getItem(storageKey);
+        const pick = list.find((c) => c.id === stored) ?? list[0] ?? null;
+        if (!pick) {
+          setConversationId(null);
+          setMessages([]);
+          setPendingTurn(null);
+          localStorage.removeItem(storageKey);
+          return;
+        }
+        // Bind the thread before its messages arrive so a quick first message
+        // resumes it instead of starting a parallel conversation.
+        setConversationId(pick.id);
+        localStorage.setItem(storageKey, pick.id);
+        const thread = await fetchConversation(pick.id);
+        if (cancelled) return;
+        setMessages(thread.messages);
+        setPendingTurn(pendingFromThread(thread.messages));
+      } catch (err: any) {
+        if (!cancelled) setError(err?.message || 'Failed to load your conversations.');
+      } finally {
+        if (!cancelled) setLoadingThread(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [date, storageKey]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, pendingTurn, loading]);
 
   const handleVoiceTranscript = useCallback((transcript: string) => {
     setInput(transcript);
   }, []);
 
-  const generatePlan = async () => {
-    if (!input.trim()) return;
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text || loading || loadingThread || pendingTurn || isApplying) return;
     setLoading(true);
     setError(null);
-
+    setLastResult(null);
     try {
-      const response = await request<PlanResponse>('/ai/plan', {
-        method: 'POST',
-        body: { input: input.trim(), date, maxTasks: 40 },
-      });
-      if (!response.tasks.length) {
-        setError(response.warnings.join(' ') || 'The AI did not return any tasks. Try adding more detail.');
-        return;
+      let id = conversationId;
+      if (!id) {
+        const created = await createConversation(date);
+        id = created.id;
+        setConversationId(id);
+        setConversations((prev) => [created, ...prev]);
+        remember(id);
       }
-      setWarnings(response.warnings || []);
-      setPreviewTasks(response.tasks);
+      const turn = await sendTurn({ input: text, date, conversationId: id });
+
+      const userMessage: AIMessage = {
+        id: `local-${turn.turnId}`,
+        role: 'user',
+        content: text,
+        operations: [],
+        warnings: [],
+        outcome: null,
+        createdAt: new Date().toISOString(),
+      };
+      const assistantMessage: AIMessage = {
+        id: turn.turnId,
+        role: 'assistant',
+        content: turn.message,
+        operations: turn.operations,
+        warnings: turn.warnings,
+        outcome: null,
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, userMessage, assistantMessage]);
+      setInput('');
+
+      if (turn.operations.length === 0) {
+        recordTurnOutcome(turn.turnId, { applied: 0, failed: 0, dismissed: false }).catch(() => undefined);
+      } else {
+        setPendingTurn({
+          turnId: turn.turnId,
+          message: turn.message,
+          operations: turn.operations,
+          warnings: turn.warnings,
+        });
+      }
+      refreshList();
     } catch (err: any) {
-      console.error(err);
-      setError(err?.message || 'Failed to generate a plan. Check your connection and try again.');
+      setError(err?.message || 'Failed to reach the AI. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAcceptPlan = async () => {
-    if (previewTasks) {
-      setIsAccepting(true);
-      try {
-        await onPlanGenerated(previewTasks);
-        onClose();
-      } finally {
-        setIsAccepting(false);
-      }
+  const handleApply = async () => {
+    if (!pendingTurn || isApplying) return;
+    setIsApplying(true);
+    setError(null);
+    try {
+      const result = await onApplyOperations(pendingTurn.operations);
+      const outcome = {
+        applied: result.applied.length,
+        failed: result.failed.length,
+        failures: result.failed,
+      };
+      setLastResult(result);
+      recordTurnOutcome(pendingTurn.turnId, outcome).catch(() => undefined);
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === pendingTurn.turnId ? { ...message, outcome } : message
+        )
+      );
+      setPendingTurn(null);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to apply the proposed changes.');
+    } finally {
+      setIsApplying(false);
     }
   };
 
-  const handleRejectPlan = () => {
-    setPreviewTasks(null);
-    setWarnings([]);
+  const handleDismiss = () => {
+    if (!pendingTurn) return;
+    const outcome = { applied: 0, failed: 0, dismissed: true };
+    recordTurnOutcome(pendingTurn.turnId, outcome).catch(() => undefined);
+    setMessages((prev) =>
+      prev.map((message) => (message.id === pendingTurn.turnId ? { ...message, outcome } : message))
+    );
+    setPendingTurn(null);
+    setLastResult(null);
   };
 
-  const priorityColors: Record<string, string> = {
-    LOW: 'bg-slate-100 text-slate-600',
-    MEDIUM: 'bg-blue-100 text-blue-600',
-    HIGH: 'bg-orange-100 text-orange-600',
-    URGENT: 'bg-red-100 text-red-600'
+  const handleNew = async () => {
+    if (loading || isApplying) return;
+    setError(null);
+    try {
+      const created = await createConversation(date);
+      setConversations((prev) => [created, ...prev]);
+      setConversationId(created.id);
+      setMessages([]);
+      setPendingTurn(null);
+      setLastResult(null);
+      setInput('');
+      remember(created.id);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to start a new conversation.');
+    }
   };
 
-  const renderPreviewTask = (task: any, depth = 0) => {
-    const category = task.categoryId ? categories.find(c => c.id === task.categoryId) : null;
-    return (
-    <div key={task.title + depth} className={`p-3 bg-slate-50 dark:bg-slate-800 rounded-xl ${depth > 0 ? 'ml-4 border-l-2 border-primary/30' : ''}`}>
+  const handleSelect = (id: string) => {
+    if (!id || id === conversationId) return;
+    setPendingTurn(null);
+    setLastResult(null);
+    setError(null);
+    openThread(id);
+  };
+
+  const startRename = () => {
+    if (!currentConversation) return;
+    setRenaming(true);
+    setTitleDraft(currentConversation.title);
+  };
+
+  const saveRename = async () => {
+    const title = titleDraft.trim();
+    if (!currentConversation) return;
+    if (!title) {
+      setRenaming(false);
+      return;
+    }
+    try {
+      const updated = await renameConversation(currentConversation.id, title);
+      setConversations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } catch (err: any) {
+      setError(err?.message || 'Failed to rename this conversation.');
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!conversationId || loading || isApplying) return;
+    try {
+      await deleteConversation(conversationId);
+      const remaining = conversations.filter((c) => c.id !== conversationId);
+      setConversations(remaining);
+      setPendingTurn(null);
+      setLastResult(null);
+      setMessages([]);
+      setInput('');
+      if (remaining.length > 0) {
+        await openThread(remaining[0].id);
+      } else {
+        setConversationId(null);
+        remember(null);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete this conversation.');
+    }
+  };
+
+  const taskTitle = (id: string) => tasks.find((t) => t.id === id)?.title ?? `Task ${id.slice(0, 8)}`;
+
+  const renderCreate = (draft: AITaskDraft, depth = 0) => (
+    <div
+      key={`create-${draft.title}-${depth}`}
+      className={`p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-900/40 ${
+        depth > 0 ? 'ml-4 mt-2' : ''
+      }`}
+    >
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">{task.title}</span>
-        {task.priority && (
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${priorityColors[task.priority] || 'bg-slate-100 text-slate-600'}`}>
-            {task.priority}
+        <Glyph name="addTask" className="h-4 w-4 text-emerald-600" />
+        <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">{draft.title}</span>
+        {draft.priority && (
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${priorityClasses[draft.priority] || 'bg-slate-100 text-slate-600'}`}>
+            {draft.priority}
           </span>
         )}
-        {task.isRecurring && (
+        {draft.startTime && <span className="text-[10px] text-slate-500">at {draft.startTime}</span>}
+        {draft.duration ? <span className="text-[10px] text-slate-500">{draft.duration} min</span> : null}
+        {draft.isRecurring && (
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-600 uppercase">
-            {task.recurrencePattern || 'Recurring'}
+            {draft.recurrencePattern || 'recurring'}
           </span>
         )}
-        {task.startTime && (
-          <span className="text-[10px] text-slate-400">{task.startTime}</span>
-        )}
-        {task.date && (
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
-            📅 {new Date(task.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-          </span>
-        )}
-        {category && (
-          <span 
-            className="text-[10px] font-bold px-2 py-0.5 rounded-full border"
-            style={{ borderColor: category.color, color: category.color, backgroundColor: `${category.color}15` }}
-          >
-            {category.name}
+        {draft.categoryId && (
+          <span className="text-[10px] px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 text-slate-500">
+            {categories.find((c) => c.id === draft.categoryId)?.name ?? 'Unknown'}
           </span>
         )}
       </div>
-      {task.description && (
-        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{task.description}</p>
+      {draft.description && (
+        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{draft.description}</p>
       )}
-      {task.subtasks?.length > 0 && (
-        <div className="mt-2 space-y-2">
-          {task.subtasks.map((st: any, i: number) => renderPreviewTask(st, depth + 1))}
-        </div>
-      )}
+      {(draft.subtasks ?? []).map((sub) => renderCreate(sub, depth + 1))}
     </div>
   );
-  };
 
-  // Preview Mode
-  if (previewTasks) {
-    const planDateLabel = new Date(date + 'T00:00:00').toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    });
+  const renderUpdate = (taskId: string, changes: Record<string, unknown>) => {
+    const task = tasks.find((t) => t.id === taskId);
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={handleRejectPlan}></div>
-        <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in duration-200 max-h-[85dvh] flex flex-col">
-          <div className="p-6 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center text-green-600">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+      <div
+        key={`update-${taskId}`}
+        className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/40"
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          <Glyph name="edit" className="h-4 w-4 text-amber-600" />
+          <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">{taskTitle(taskId)}</span>
+        </div>
+        <div className="mt-2 space-y-1">
+          {Object.entries(changes)
+            .sort(([a], [b]) => Object.keys(changeLabels).indexOf(a) - Object.keys(changeLabels).indexOf(b))
+            .map(([field, next]) => {
+            const previous = task ? (task as unknown as Record<string, unknown>)[field] : undefined;
+            return (
+              <div key={field} className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-1">
+                <span className="font-medium">{changeLabels[field] ?? field}:</span>
+                <span className="line-through text-slate-400">{formatValue(field, previous, categories)}</span>
+                <span>→</span>
+                <span className="font-medium text-slate-800 dark:text-slate-100">{formatValue(field, next, categories)}</span>
               </div>
-              <div>
-                <h2 className="text-xl font-bold">Review Your Plan</h2>
-                <p className="text-sm text-slate-500">{previewTasks.length} tasks for {planDateLabel}. Accept or discard?</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
-            {warnings.length > 0 && (
-              <div className="p-3 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-xs rounded-xl space-y-1">
-                {warnings.map((warning) => (
-                  <p key={warning}>• {warning}</p>
-                ))}
-              </div>
-            )}
-            {previewTasks.map((task, i) => renderPreviewTask(task))}
-          </div>
-
-          <div className="p-6 border-t border-slate-100 dark:border-slate-800 flex gap-3">
-            <button
-              disabled={isAccepting}
-              onClick={handleRejectPlan}
-              className="flex-1 py-3 text-sm font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all disabled:opacity-40"
-            >
-              Discard
-            </button>
-            <button
-              disabled={isAccepting}
-              onClick={handleAcceptPlan}
-              className="flex-1 py-3 text-sm font-bold text-white bg-green-600 hover:bg-green-700 rounded-xl shadow-lg shadow-green-500/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {isAccepting ? (
-                <>
-                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Adding…
-                </>
-              ) : (
-                'Accept Plan ✓'
-              )}
-            </button>
-          </div>
+            );
+          })}
         </div>
       </div>
     );
-  }
+  };
+
+  const renderDelete = (taskId: string) => (
+    <div
+      key={`delete-${taskId}`}
+      className="p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/40"
+    >
+      <div className="flex items-center gap-2 flex-wrap">
+        <Glyph name="trash" className="h-4 w-4 text-red-500" />
+        <span className="font-semibold text-sm text-slate-800 dark:text-slate-100 line-through decoration-red-400">
+          {taskTitle(taskId)}
+        </span>
+      </div>
+    </div>
+  );
+
+  const renderOperation = (operation: AIOperation, index: number) => {
+    if (operation.action === 'CREATE') return renderCreate(operation.task);
+    if (operation.action === 'UPDATE') {
+      return renderUpdate(operation.taskId, operation.changes as unknown as Record<string, unknown>);
+    }
+    return renderDelete(operation.taskId);
+  };
+
+  const renderOutcome = (outcome: unknown) => {
+    if (!outcome || typeof outcome !== 'object') return null;
+    const data = outcome as Record<string, unknown>;
+    if (data.dismissed) return <span className="text-[10px] text-slate-400">Dismissed</span>;
+    if (typeof data.applied !== 'number') return null;
+    const failed = typeof data.failed === 'number' ? data.failed : 0;
+    return (
+      <span className={`text-[10px] ${failed ? 'text-red-500' : 'text-emerald-600'}`}>
+        {data.applied} applied{failed ? ` · ${failed} failed` : ''}
+      </span>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose}></div>
-      <div className="relative bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl overflow-y-auto custom-scrollbar animate-in zoom-in duration-200 max-h-[90dvh]">
-        <div className="p-6 md:p-8 space-y-5">
-          {/* Header */}
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center text-purple-600">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+      <div className="relative bg-white dark:bg-slate-900 w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in duration-200 max-h-[90dvh] flex flex-col">
+        {/* Header */}
+        <div className="p-4 md:p-5 border-b border-slate-100 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center text-purple-600 shrink-0">
+                <Glyph name="sparkles" className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold truncate">AI Assistant</h2>
+                <p className="text-xs text-slate-500 truncate">
+                  Planning {dateLabel(date)} · asks, edits and clears tasks in this thread
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-xl font-bold">AI Assistant</h2>
-              <p className="text-sm text-slate-500">Describe your day and I'll organize it for you.</p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Close"
+            >
+              <Glyph name="close" className="h-5 w-5" />
+            </button>
           </div>
 
-          {/* Input Mode Toggle */}
+          <div className="flex items-center gap-2">
+            {renaming ? (
+              <div className="flex-1 flex items-center gap-2">
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  maxLength={120}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveRename();
+                    if (e.key === 'Escape') setRenaming(false);
+                  }}
+                  className="flex-1 bg-slate-50 dark:bg-slate-800 border-2 border-purple-500 rounded-xl px-3 py-1.5 text-sm outline-none"
+                  placeholder="Conversation name"
+                />
+                <button
+                  type="button"
+                  onClick={saveRename}
+                  className="px-3 py-1.5 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-lg"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRenaming(false)}
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <select
+                  value={conversationId ?? ''}
+                  onChange={(e) => handleSelect(e.target.value)}
+                  disabled={loadingThread || conversations.length === 0}
+                  className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm outline-none disabled:opacity-60"
+                >
+                  {conversations.length === 0 && <option value="">No conversations yet</option>}
+                  {conversations.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title || 'Untitled plan'} · {new Date(c.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={startRename}
+                  disabled={!currentConversation}
+                  className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                  aria-label="Rename conversation"
+                >
+                  <Glyph name="edit" className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={!conversationId}
+                  className="p-2 rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20 disabled:opacity-40"
+                  aria-label="Delete conversation"
+                >
+                  <Glyph name="trash" className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNew}
+                  disabled={loading}
+                  className="px-3 py-2 text-xs font-bold text-purple-600 bg-purple-50 dark:bg-purple-900/20 hover:bg-purple-100 dark:hover:bg-purple-900/40 rounded-xl whitespace-nowrap"
+                >
+                  + New
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Transcript */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 md:p-5 space-y-3 custom-scrollbar">
+          {loadingThread ? (
+            <div className="flex items-center justify-center py-10 text-slate-400 text-sm gap-2">
+              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Loading conversation…
+            </div>
+          ) : messages.length === 0 && !pendingTurn ? (
+            <div className="text-center py-8 space-y-2">
+              <div className="w-12 h-12 mx-auto bg-purple-100 dark:bg-purple-900/30 rounded-2xl flex items-center justify-center text-purple-600">
+                <Glyph name="chat" className="h-6 w-6" />
+              </div>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Describe your day</p>
+              <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                The assistant knows the tasks already on this day and can add, move, edit or clear them. Keep talking in the same thread to refine the plan.
+              </p>
+            </div>
+          ) : (
+            messages.map((message) => (
+              <div
+                key={message.id}
+                className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${
+                    message.role === 'user'
+                      ? 'bg-purple-600 text-white rounded-br-md'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-bl-md border border-slate-100 dark:border-slate-700'
+                  }`}
+                >
+                  <p className="text-sm whitespace-pre-wrap break-words">{message.content}</p>
+                  {message.role === 'assistant' && message.operations.length > 0 && (
+                    <p className="text-[10px] mt-1 text-slate-400">
+                      Proposed {message.operations.length} change{message.operations.length === 1 ? '' : 's'}
+                      {message.outcome ? <> · {renderOutcome(message.outcome)}</> : null}
+                    </p>
+                  )}
+                  {message.role === 'assistant' && message.warnings.length > 0 && (
+                    <div className="mt-1.5 text-[10px] text-amber-600 dark:text-amber-400 space-y-0.5">
+                      {message.warnings.map((warning) => (
+                        <p key={warning}>• {warning}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+
+          {loading && (
+            <div className="flex justify-start">
+              <div className="bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl rounded-bl-md px-3.5 py-2.5 flex items-center gap-2 text-slate-400 text-sm">
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                Thinking…
+              </div>
+            </div>
+          )}
+
+          {pendingTurn && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">
+                  Proposed changes
+                </p>
+                <span className="text-[10px] text-slate-400">{pendingTurn.operations.length} pending</span>
+              </div>
+              <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar pr-1">
+                {pendingTurn.operations.map((operation, index) => renderOperation(operation, index))}
+              </div>
+              {pendingTurn.warnings.length > 0 && (
+                <div className="p-2 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-[10px] rounded-lg space-y-0.5">
+                  {pendingTurn.warnings.map((warning) => (
+                    <p key={warning}>• {warning}</p>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDismiss}
+                  disabled={isApplying}
+                  className="flex-1 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all disabled:opacity-40"
+                >
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApply}
+                  disabled={isApplying || pendingTurn.operations.length === 0}
+                  className="flex-1 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-500/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+                >
+                  {isApplying ? (
+                    <>
+                      <svg className="animate-spin h-3.5 w-3.5" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      Applying…
+                    </>
+                  ) : (
+                    <>Apply {pendingTurn.operations.length} change{pendingTurn.operations.length === 1 ? '' : 's'}</>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {lastResult && (
+            <div
+              className={`p-2.5 rounded-xl text-[11px] ${
+                lastResult.failed.length
+                  ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
+                  : 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400'
+              }`}
+            >
+              <p className="font-semibold">
+                {lastResult.applied.length} change{lastResult.applied.length === 1 ? '' : 's'} applied
+                {lastResult.failed.length ? `, ${lastResult.failed.length} failed` : ''}.
+              </p>
+              {lastResult.failed.map((failure, index) => (
+                <p key={`${failure.action}-${failure.taskId ?? failure.title}-${index}`}>
+                  • {failure.action} {failure.title ?? (failure.taskId ? `"${taskTitle(failure.taskId)}"` : '')}: {failure.error}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <div className="p-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs rounded-xl flex items-center gap-2">
+              <Glyph name="error" className="h-4 w-4" />
+              <span>{error}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Composer */}
+        <div className="p-4 md:p-5 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setInputMode('text')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium transition-all ${inputMode === 'text'
-                ? 'bg-white dark:bg-slate-700 text-purple-600 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
+              className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-4 rounded-lg text-xs font-medium transition-all ${
+                inputMode === 'text'
+                  ? 'bg-white dark:bg-slate-700 text-purple-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M18 5v8a2 2 0 01-2 2h-5l-5 4v-4H4a2 2 0 01-2-2V5a2 2 0 012-2h12a2 2 0 012 2zM7 8H5v2h2V8zm2 0h2v2H9V8zm6 0h-2v2h2V8z" clipRule="evenodd" />
-              </svg>
-              <span>Type</span>
+              <Glyph name="keyboard" className="h-4 w-4" />
+              Type
             </button>
             <button
               type="button"
               onClick={() => setInputMode('voice')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg text-sm font-medium transition-all ${inputMode === 'voice'
-                ? 'bg-white dark:bg-slate-700 text-purple-600 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                }`}
+              className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-4 rounded-lg text-xs font-medium transition-all ${
+                inputMode === 'voice'
+                  ? 'bg-white dark:bg-slate-700 text-purple-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clipRule="evenodd" />
-              </svg>
-              <span>Voice</span>
+              <Glyph name="mic" className="h-4 w-4" />
+              Voice
             </button>
           </div>
 
-          {/* Voice Recorder (shown in voice mode) */}
           {inputMode === 'voice' && (
-            <VoiceRecorder
-              onTranscriptChange={handleVoiceTranscript}
-              disabled={loading}
+            <VoiceRecorder onTranscriptChange={handleVoiceTranscript} disabled={loading} />
+          )}
+
+          <div className="flex items-end gap-2">
+            <textarea
+              className="flex-1 bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-purple-500 focus:ring-0 rounded-2xl px-4 py-3 text-sm transition-all outline-none resize-none min-h-[52px] max-h-32 disabled:opacity-60"
+              placeholder={
+                loadingThread
+                  ? 'Loading this conversation…'
+                  : pendingTurn
+                    ? 'Apply or dismiss the proposal above to continue…'
+                    : inputMode === 'voice'
+                      ? 'Your voice transcript will appear here…'
+                      : 'e.g. Move the gym to 7am, add a 30 minute review, and drop the old call'
+              }
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onFocus={scrollInputIntoView}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              disabled={loading || loadingThread || !!pendingTurn}
             />
-          )}
-
-          {/* Text Input / Transcript Display */}
-          <textarea
-            className="w-full bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-purple-500 focus:ring-0 rounded-2xl px-4 py-4 text-sm md:text-base transition-all outline-none resize-none min-h-[140px]"
-            placeholder={inputMode === 'voice'
-              ? "Your voice transcript will appear here... You can also edit it before generating."
-              : "e.g., I need to prep for the big meeting at 10am for an hour. After that, I'll grab lunch with Sarah. In the afternoon I have to finish the coding task..."
-            }
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onFocus={scrollInputIntoView}
-            disabled={loading}
-          />
-
-          {/* Error */}
-          {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs rounded-xl flex items-center space-x-2">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className="flex items-center justify-between pt-2">
             <button
-              onClick={onClose}
-              className="px-6 py-3 text-sm font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={generatePlan}
-              disabled={loading || !input.trim()}
-              className={`flex items-center space-x-2 px-8 py-3 rounded-xl font-bold text-white transition-all shadow-xl ${loading ? 'bg-purple-400 cursor-not-allowed' : 'bg-purple-600 hover:bg-purple-700 shadow-purple-500/20 active:scale-95'
-                }`}
+              type="button"
+              onClick={handleSend}
+              disabled={loading || loadingThread || !input.trim() || !!pendingTurn}
+              className={`h-[52px] px-5 rounded-2xl font-bold text-white transition-all shadow-lg flex items-center gap-1.5 ${
+                loading || loadingThread || !input.trim() || pendingTurn
+                  ? 'bg-purple-300 dark:bg-purple-900 cursor-not-allowed shadow-none'
+                  : 'bg-purple-600 hover:bg-purple-700 shadow-purple-500/20 active:scale-95'
+              }`}
             >
               {loading ? (
-                <>
-                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  <span>Organizing...</span>
-                </>
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
               ) : (
-                <span>Generate Plan ✨</span>
+                <Glyph name="send" className="h-5 w-5" />
               )}
             </button>
           </div>
+          <p className="text-[10px] text-slate-400 text-center">
+            Enter sends · Shift+Enter for a new line · history is kept for 90 days
+          </p>
         </div>
       </div>
     </div>
@@ -309,4 +816,3 @@ const AIModal: React.FC<AIModalProps> = ({ onClose, onPlanGenerated, categories,
 };
 
 export default AIModal;
-
