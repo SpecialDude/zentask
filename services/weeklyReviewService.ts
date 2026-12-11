@@ -35,16 +35,28 @@ export interface WeeklyReviewData {
 }
 
 /**
- * Gets the start and end dates for a given week
+ * Formats a Date as YYYY-MM-DD in local time. Task dates are local calendar
+ * days, so `toISOString()` would shift them by the UTC offset.
+ */
+export const formatLocalDate = (date: Date): string => {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
+ * Gets the start and end dates for a given week.
+ * Weeks are ISO weeks (Monday to Sunday), matching the server's weekly review
+ * and weekly planning boundaries.
  */
 export const getWeekBounds = (referenceDate: Date = new Date()): { start: Date; end: Date } => {
     const start = new Date(referenceDate);
-    // Go to Sunday (start of week)
-    start.setDate(start.getDate() - start.getDay());
+    // Go to Monday (ISO start of week)
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
     start.setHours(0, 0, 0, 0);
 
     const end = new Date(start);
-    // Saturday (end of week)
+    // Sunday (end of week)
     end.setDate(end.getDate() + 6);
     end.setHours(23, 59, 59, 999);
 
@@ -65,8 +77,8 @@ export const getLastWeekBounds = (): { start: Date; end: Date } => {
  * Aggregates weekly statistics
  */
 export const calculateWeeklyStats = (tasks: Task[], weekStart: Date, weekEnd: Date): WeeklyStats => {
-    const startStr = weekStart.toISOString().split('T')[0];
-    const endStr = weekEnd.toISOString().split('T')[0];
+    const startStr = formatLocalDate(weekStart);
+    const endStr = formatLocalDate(weekEnd);
 
     // Filter tasks within the week (by original date, not carry-over date)
     const weekTasks = tasks.filter(t => {
@@ -114,8 +126,8 @@ export const generateWeeklyReview = (
     const bounds = useLastWeek ? getLastWeekBounds() : getWeekBounds();
     const { start: weekStart, end: weekEnd } = bounds;
 
-    const startStr = weekStart.toISOString().split('T')[0];
-    const endStr = weekEnd.toISOString().split('T')[0];
+    const startStr = formatLocalDate(weekStart);
+    const endStr = formatLocalDate(weekEnd);
 
     // Calculate stats
     const stats = calculateWeeklyStats(tasks, weekStart, weekEnd);
@@ -162,8 +174,8 @@ export const generateWeeklyReview = (
     const nextWeekEnd = new Date(nextWeekStart);
     nextWeekEnd.setDate(nextWeekEnd.getDate() + 6);
 
-    const nextWeekStartStr = nextWeekStart.toISOString().split('T')[0];
-    const nextWeekEndStr = nextWeekEnd.toISOString().split('T')[0];
+    const nextWeekStartStr = formatLocalDate(nextWeekStart);
+    const nextWeekEndStr = formatLocalDate(nextWeekEnd);
 
     const upcomingTasks: Task[] = tasks.filter(t =>
         t.date >= nextWeekStartStr &&

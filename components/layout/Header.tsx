@@ -1,9 +1,11 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { signOut } from '../../services/authClient';
 import { Task } from '../../types';
 import { getCurrentStreak } from '../../utils/productivityUtils';
+import { useUserStats } from '../../hooks/useUserStats';
 import DatePicker from '../DatePicker';
+import InboxBell from './InboxBell';
 
 interface HeaderProps {
   selectedDate: string;
@@ -12,12 +14,13 @@ interface HeaderProps {
   onOpenSidebar: () => void;
   onOpenAI: () => void;
   onOpenVoice?: () => void;
+  onOpenCircles: () => void;
   userEmail?: string;
   userName?: string;
   tasks?: Task[];
 }
 
-const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTask, onOpenSidebar, onOpenAI, onOpenVoice, userEmail, userName, tasks }) => {
+const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTask, onOpenSidebar, onOpenAI, onOpenVoice, onOpenCircles, userEmail, userName, tasks }) => {
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   const dateObj = new Date(selectedDate);
@@ -59,7 +62,15 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
     return base ? base.charAt(0).toUpperCase() + base.slice(1) : '';
   }, [displayName]);
 
-  const streak = useMemo(() => (tasks ? getCurrentStreak(tasks) : 0), [tasks]);
+  // Server streak is authoritative; the list-derived value only bridges the
+  // first paint until the stats call lands.
+  const { stats, refresh: refreshStats } = useUserStats();
+  useEffect(() => {
+    if (!tasks) return;
+    const id = window.setTimeout(() => void refreshStats(), 600);
+    return () => window.clearTimeout(id);
+  }, [tasks, refreshStats]);
+  const streak = stats ? stats.streaks.current : tasks ? getCurrentStreak(tasks) : 0;
 
   return (
     <>
@@ -135,7 +146,7 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
         </div>
 
         <div className="flex items-center space-x-2 md:space-x-4">
-          <div className="hidden sm:flex flex-col items-end mr-1 sm:mr-2">
+          <div className="hidden xl:flex flex-col items-end mr-1 sm:mr-2">
             <span className="text-[8px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Account</span>
             <span className="text-[10px] sm:text-xs font-medium text-slate-600 dark:text-slate-300 max-w-[80px] sm:max-w-[120px] truncate">{displayName}</span>
           </div>
@@ -170,6 +181,8 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 md:h-5 md:w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" /></svg>
             <span>Add Task</span>
           </button>
+
+          <InboxBell onOpenCircles={onOpenCircles} />
 
           <button
             onClick={handleLogout}

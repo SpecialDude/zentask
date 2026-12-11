@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Task, TaskStatus, TaskPriority } from '../types';
-import { generateWeeklyReview, getWeeklySummary, getWeekLabel } from '../services/weeklyReviewService';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Task, TaskStatus, TaskPriority, WeeklyReviewStatus } from '../types';
+import { generateWeeklyReview, getWeeklySummary, getWeekLabel, formatLocalDate } from '../services/weeklyReviewService';
+import { completeWeeklyReview, fetchWeeklyReviewStatus } from '../services/engagementService';
+import { toServiceError } from '../services/apiClient';
 import { isDayFullyCleared } from '../utils/confetti';
 
 interface WeeklyReviewModalProps {
@@ -20,6 +22,30 @@ const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({
 }) => {
     const [useLastWeek, setUseLastWeek] = useState(false);
     const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
+    const [reviewStatus, setReviewStatus] = useState<WeeklyReviewStatus | null>(null);
+    const [reflection, setReflection] = useState('');
+    const [reviewState, setReviewState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
+    const [reviewError, setReviewError] = useState<string | null>(null);
+    const [reviewXp, setReviewXp] = useState(0);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        let active = true;
+        setReviewState('idle');
+        setReviewError(null);
+        setReviewXp(0);
+        setReflection('');
+        fetchWeeklyReviewStatus()
+            .then((status) => {
+                if (active) setReviewStatus(status);
+            })
+            .catch(() => {
+                // The CTA still works; the POST surfaces any real problem.
+            });
+        return () => {
+            active = false;
+        };
+    }, [isOpen]);
 
     const reviewData = useMemo(() =>
         generateWeeklyReview(tasks, useLastWeek),
@@ -45,13 +71,40 @@ const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({
         const cursor = new Date(reviewData.weekStart);
         const end = new Date(reviewData.weekEnd);
         while (cursor <= end) {
-            if (!isDayFullyCleared(byDate.get(cursor.toISOString().split('T')[0]) || [])) {
+            if (!isDayFullyCleared(byDate.get(formatLocalDate(cursor)) || [])) {
                 return false;
             }
             cursor.setDate(cursor.getDate() + 1);
         }
         return true;
     }, [tasks, reviewData.weekStart, reviewData.weekEnd]);
+
+    // The server reviews ISO weeks and defaults to the last finished one, which
+    // is exactly the week the "Last Week" view shows.
+    const lastWeekCompleted = Boolean(
+        reviewStatus?.default_week_start &&
+            (reviewStatus.completed_weeks.includes(reviewStatus.default_week_start) || reviewState === 'done')
+    );
+
+    const handleCompleteReview = async () => {
+        setReviewState('saving');
+        setReviewError(null);
+        try {
+            const result = await completeWeeklyReview({
+                reflection: reflection.trim() || undefined,
+            });
+            setReviewXp(result.xp);
+            setReviewStatus((prev) =>
+                prev
+                    ? { ...prev, completed_weeks: [...new Set([...prev.completed_weeks, result.week_start])] }
+                    : prev
+            );
+            setReviewState('done');
+        } catch (error) {
+            setReviewState('error');
+            setReviewError(toServiceError(error).message);
+        }
+    };
 
     if (!isOpen) return null;
 
@@ -79,7 +132,7 @@ const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({
         // Default to next Monday
         const nextMonday = new Date();
         nextMonday.setDate(nextMonday.getDate() + ((1 + 7 - nextMonday.getDay()) % 7));
-        const dateStr = nextMonday.toISOString().split('T')[0];
+        const dateStr = formatLocalDate(nextMonday);
 
         onBulkReschedule(Array.from(selectedTasks), dateStr);
         setSelectedTasks(new Set());
@@ -311,7 +364,47 @@ const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({
                 </div>
 
                 {/* Footer */}
-                <div className="border-t border-slate-200 dark:border-slate-800 p-6">
+                <div className="border-t border-slate-200 dark:border-slate-800 p-4 sm:p-6">
+                    {useLastWeek && (
+                        <div className="mb-3">
+                            {lastWeekCompleted ? (
+                                <div className="flex items-center gap-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 px-4 py-3">
+                                    <span className="text-xl">✅</span>
+                                    <div>
+                                        <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                                            Review complete
+                                        </p>
+                                        <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                                            {reviewXp > 0
+                                                ? `+${reviewXp} Improve XP added.`
+                                                : 'This week has already been reviewed.'}
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
+                                    <textarea
+                                        value={reflection}
+                                        onChange={(e) => setReflection(e.target.value)}
+                                        rows={2}
+                                        maxLength={2000}
+                                        placeholder="What went well, and what will you change? (optional)"
+                                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                    />
+                                    {reviewError && (
+                                        <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5">{reviewError}</p>
+                                    )}
+                                    <button
+                                        onClick={handleCompleteReview}
+                                        disabled={reviewState === 'saving'}
+                                        className="mt-2 w-full px-6 py-3 bg-purple-500 hover:bg-purple-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-colors"
+                                    >
+                                        {reviewState === 'saving' ? 'Saving…' : 'Complete last week’s review'}
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
                     <button
                         onClick={onClose}
                         className="w-full px-6 py-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold rounded-xl transition-colors"

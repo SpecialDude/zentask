@@ -4,6 +4,7 @@ import { ViewType } from '../../types';
 interface BottomNavProps {
   viewType: ViewType;
   setViewType: (v: ViewType) => void;
+  hasCircles?: boolean;
 }
 
 interface Tab {
@@ -51,10 +52,22 @@ const TABS: Tab[] = [
   },
 ];
 
-const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType }) => (
+const CIRCLES_TAB: Tab = {
+  id: 'CIRCLES',
+  label: 'Circles',
+  icon: (
+    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+      <path d="M7 9a3 3 0 100-6 3 3 0 000 6zm7 1a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM2.5 16a4.5 4.5 0 019 0v1h-9v-1zm12.2-4.5a4.5 4.5 0 014.3 4.5v1h-6.1v-1a6.5 6.5 0 00-1-3.4c.8-.7 1.8-1.1 2.8-1.1z" />
+    </svg>
+  ),
+};
+
+const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType, hasCircles }) => {
+  const tabs = hasCircles ? [...TABS, CIRCLES_TAB] : TABS;
+  return (
   <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
-    <nav aria-label="Primary" className="grid grid-cols-4">
-      {TABS.map(tab => {
+    <nav aria-label="Primary" className={`grid ${hasCircles ? 'grid-cols-5' : 'grid-cols-4'}`}>
+      {tabs.map(tab => {
         const isActive = viewType === tab.id;
         return (
           <button
@@ -80,6 +93,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType }) => (
       })}
     </nav>
   </div>
-);
+  );
+};
 
 export default BottomNav;

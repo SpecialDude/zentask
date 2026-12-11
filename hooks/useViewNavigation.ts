@@ -15,6 +15,8 @@ const VIEW_HASH_MAP: Record<string, ViewType> = {
     'admin_feedback': 'ADMIN_FEEDBACK',
     'admin_analytics': 'ADMIN_ANALYTICS',
     'integrations': 'INTEGRATIONS',
+    'summit': 'SUMMIT',
+    'circles': 'CIRCLES',
     '': 'LIST',
     'list': 'LIST',
     'tasks': 'LIST'
@@ -28,6 +30,8 @@ const HASH_VIEW_MAP: Record<ViewType, string> = {
     'ADMIN_FEEDBACK': 'admin_feedback',
     'ADMIN_ANALYTICS': 'admin_analytics',
     'INTEGRATIONS': 'integrations',
+    'SUMMIT': 'summit',
+    'CIRCLES': 'circles',
     'LIST': 'tasks'
 };
 

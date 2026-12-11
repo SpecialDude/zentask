@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Task, TaskCategory } from '../types';
 import { getUser } from '../services/authClient';
 import NotificationSettings from './NotificationSettings';
-import { AccountSection, CategoriesSection, DataExportSection, DeveloperSection, ZenRankCard } from './settings/index';
+import { AccountSection, AchievementsSection, CategoriesSection, CirclesSection, DataExportSection, DeveloperSection, PrivacySection, WeeklyRecapCard, ZenRankCard } from './settings/index';
 
 interface SettingsProps {
     tasks: Task[];
@@ -12,9 +12,15 @@ interface SettingsProps {
     categories: TaskCategory[];
     onAddCategory: (name: string, color: string) => Promise<any>;
     onRemoveCategory: (id: string) => Promise<any>;
+    initialSection?: SectionId;
+    onOpenCircle?: (circleId: string) => void;
+    onCirclesChanged?: () => void;
+    initialJoinCode?: string;
+    initialInviteToken?: string;
+    onDeepLinkHandled?: () => void;
 }
 
-type SectionId = 'account' | 'notifications' | 'categories' | 'data' | 'developer';
+type SectionId = 'account' | 'privacy' | 'circles' | 'notifications' | 'achievements' | 'categories' | 'data' | 'developer';
 
 interface SectionMeta {
     id: SectionId;
@@ -37,10 +43,28 @@ const SECTIONS: SectionMeta[] = [
         icon: sectionIcon(<path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />),
     },
     {
+        id: 'privacy',
+        label: 'Privacy & Summit',
+        hint: 'Username, leaderboard and sharing',
+        icon: sectionIcon(<path fillRule="evenodd" d="M10 2a4 4 0 00-4 4v2H5a1 1 0 00-1 1v8a1 1 0 001 1h10a1 1 0 001-1V9a1 1 0 00-1-1h-1V6a4 4 0 00-4-4zm2 6V6a2 2 0 10-4 0v2h4z" clipRule="evenodd" />),
+    },
+    {
         id: 'notifications',
         label: 'Notifications',
         hint: 'Reminders, types, and devices',
         icon: sectionIcon(<path d="M10 2a6 6 0 00-6 6v3.586l-1.707 1.707A1 1 0 003 15h14a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6zM8 18a2 2 0 104 0H8z" />),
+    },
+    {
+        id: 'achievements',
+        label: 'Achievements',
+        hint: 'Badges and milestones you have earned',
+        icon: sectionIcon(<path fillRule="evenodd" d="M10 2a4 4 0 00-4 4v1H4a1 1 0 00-1 1v3a4 4 0 003.5 3.97A5.002 5.002 0 009 17.9V19H7a1 1 0 100 2h6a1 1 0 100-2h-2v-1.1a5.002 5.002 0 002.5-2.93A4 4 0 0017 11V8a1 1 0 00-1-1h-2V6a4 4 0 00-4-4zM8 7V6a2 2 0 114 0v1H8zM5 9h2v2a4 4 0 01-.5 1.94A2 2 0 015 11V9zm10 0v2a2 2 0 01-1.5 1.94A4 4 0 0013 11V9h2z" clipRule="evenodd" />),
+    },
+    {
+        id: 'circles',
+        label: 'Circles',
+        hint: 'Create, join and manage your circles',
+        icon: sectionIcon(<path d="M7 9a3 3 0 100-6 3 3 0 000 6zm7 1a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM2.5 16a4.5 4.5 0 019 0v1h-9v-1zm12.2-4.5a4.5 4.5 0 014.3 4.5v1h-6.1v-1a6.5 6.5 0 00-1-3.4c.8-.7 1.8-1.1 2.8-1.1z" />),
     },
     {
         id: 'categories',
@@ -64,11 +88,19 @@ const SECTIONS: SectionMeta[] = [
 
 const Settings: React.FC<SettingsProps> = ({
     tasks, userEmail, userName, onNameUpdate,
-    categories, onAddCategory, onRemoveCategory
+    categories, onAddCategory, onRemoveCategory, initialSection = 'account',
+    onOpenCircle, onCirclesChanged, initialJoinCode, initialInviteToken, onDeepLinkHandled
 }) => {
-    const [section, setSection] = useState<SectionId>('account');
-    const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const [section, setSection] = useState<SectionId>(initialSection);
+    const [isDetailOpen, setIsDetailOpen] = useState(initialSection !== 'account');
     const [userId, setUserId] = useState('');
+
+    // Deep links and header shortcuts can ask Settings to jump to a section
+    // while it is already mounted.
+    useEffect(() => {
+        setSection(initialSection);
+        if (initialSection !== 'account') setIsDetailOpen(true);
+    }, [initialSection]);
 
     useEffect(() => {
         const user = getUser();
@@ -181,7 +213,9 @@ const Settings: React.FC<SettingsProps> = ({
 
                     {section === 'account' && (
                         <div className="space-y-4">
-                            <ZenRankCard tasks={tasks} />
+                            <ZenRankCard />
+
+                            <WeeklyRecapCard />
 
                             <AccountSection userEmail={userEmail} userName={userName} onNameUpdate={onNameUpdate} />
                         </div>
@@ -195,6 +229,8 @@ const Settings: React.FC<SettingsProps> = ({
                         />
                     )}
 
+                    {section === 'privacy' && <PrivacySection />}
+
                     {section === 'notifications' && (
                         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6">
                             {userId ? (
@@ -203,6 +239,18 @@ const Settings: React.FC<SettingsProps> = ({
                                 <p className="text-sm text-slate-500">Loading your notification settings…</p>
                             )}
                         </div>
+                    )}
+
+                    {section === 'achievements' && <AchievementsSection />}
+
+                    {section === 'circles' && (
+                        <CirclesSection
+                            onOpenCircle={onOpenCircle ?? (() => {})}
+                            onCirclesChanged={onCirclesChanged ?? (() => {})}
+                            initialJoinCode={initialJoinCode}
+                            initialInviteToken={initialInviteToken}
+                            onDeepLinkHandled={onDeepLinkHandled}
+                        />
                     )}
 
                     {section === 'data' && <DataExportSection tasks={tasks} />}

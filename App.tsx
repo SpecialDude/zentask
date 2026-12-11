@@ -3,7 +3,7 @@ import { Task, TaskStatus, QuickList } from './types';
 import { getTodayStr } from './utils';
 
 // Custom hooks
-import { useTheme, useAuth, useViewNavigation, useTasks, useQuickLists, useJira, useTaskSuggestions, useCategories } from './hooks';
+import { useTheme, useAuth, useViewNavigation, useTasks, useQuickLists, useJira, useTaskSuggestions, useCategories, useCircles } from './hooks';
 
 // Layout components
 import { Sidebar, Header, BottomNav } from './components/layout';
@@ -17,7 +17,9 @@ import {
   AdminAnalyticsView, 
   IntegrationsView,
   PrivacyPolicyView,
-  TermsOfServiceView
+  TermsOfServiceView,
+  SummitView,
+  CirclesView
 } from './components/views';
 
 // Task components
@@ -94,6 +96,18 @@ const App: React.FC = () => {
 
   // UI state
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
+  const [settingsSection, setSettingsSection] = useState<'account' | 'privacy' | 'circles'>('account');
+  const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
+  // /join/<code> and /invite/<token> links: captured before the URL is reset,
+  // then handed to Settings → Circles once a session exists.
+  const [circleJoinCode, setCircleJoinCode] = useState<string | null>(() => {
+    const match = window.location.pathname.match(/^\/join\/([^/]+)\/?$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
+  const [circleInviteToken, setCircleInviteToken] = useState<string | null>(() => {
+    const match = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
+    return match ? decodeURIComponent(match[1]) : null;
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
@@ -159,6 +173,44 @@ const App: React.FC = () => {
     userId: session?.user?.id,
     showToast
   });
+
+  // Circles (the 5th nav tab only appears once you belong to one)
+  const { circles, refresh: refreshCircles } = useCircles(!!session);
+
+  // Keep a valid selection as the circle list changes (leave, archive).
+  useEffect(() => {
+    setSelectedCircleId((current) => {
+      if (circles.length === 0) return null;
+      if (current && circles.some((circle) => circle.id === current)) return current;
+      return circles[0].id;
+    });
+  }, [circles]);
+
+  const handleOpenCircle = useCallback((circleId: string) => {
+    setSelectedCircleId(circleId || null);
+    setViewType('CIRCLES');
+  }, [setViewType]);
+
+  const handleDeepLinkHandled = useCallback(() => {
+    setCircleJoinCode(null);
+    setCircleInviteToken(null);
+  }, []);
+
+  // Drop the /join and /invite paths from the URL after capturing them so a
+  // refresh does not replay the invite.
+  useEffect(() => {
+    if (/^\/(join|invite)\//.test(window.location.pathname)) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+
+  // Once signed in, deep links open Settings → Circles with the code/token.
+  useEffect(() => {
+    if (!session) return;
+    if (!circleJoinCode && !circleInviteToken) return;
+    setSettingsSection('circles');
+    setViewType('SETTINGS');
+  }, [session, circleJoinCode, circleInviteToken, setViewType]);
 
   const jiraMappings = useMemo(() => {
     const map = new Map<string, string>();
@@ -332,12 +384,17 @@ const App: React.FC = () => {
     <div className="flex h-[100dvh] overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Sidebar
         viewType={viewType}
-        setViewType={(v) => { setViewType(v); setIsSidebarOpen(false); }}
+        setViewType={(v) => {
+          if (v === 'SETTINGS') setSettingsSection('account');
+          setViewType(v);
+          setIsSidebarOpen(false);
+        }}
         isDarkMode={isDarkMode}
         setIsDarkMode={setIsDarkMode}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         isAdmin={isAdmin}
+        hasCircles={circles.length > 0}
       />
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
@@ -348,6 +405,7 @@ const App: React.FC = () => {
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onOpenAI={() => { setAiInitialMode('text'); setIsAIModalOpen(true); }}
           onOpenVoice={() => { setAiInitialMode('voice'); setIsAIModalOpen(true); }}
+          onOpenCircles={() => { setSettingsSection('circles'); setViewType('SETTINGS'); }}
           userEmail={session.user.email}
           userName={userName}
           tasks={tasks}
@@ -402,6 +460,25 @@ const App: React.FC = () => {
               onNameUpdate={setUserName}
               onAddCategory={addCategory}
               onRemoveCategory={removeCategory}
+              initialSection={settingsSection}
+              onOpenCircle={handleOpenCircle}
+              onCirclesChanged={refreshCircles}
+              initialJoinCode={circleJoinCode ?? undefined}
+              initialInviteToken={circleInviteToken ?? undefined}
+              onDeepLinkHandled={handleDeepLinkHandled}
+            />
+          ) : viewType === 'CIRCLES' ? (
+            <CirclesView
+              circles={circles}
+              selectedCircleId={selectedCircleId}
+              currentUserId={session.user.id}
+              onSelectCircle={(circleId) => setSelectedCircleId(circleId || null)}
+              onCirclesChanged={refreshCircles}
+              onOpenSettings={() => { setSettingsSection('circles'); setViewType('SETTINGS'); }}
+            />
+          ) : viewType === 'SUMMIT' ? (
+            <SummitView
+              onOpenPrivacy={() => { setSettingsSection('privacy'); setViewType('SETTINGS'); }}
             />
           ) : viewType === 'LISTS' ? (
             <QuickListsPage
@@ -441,7 +518,7 @@ const App: React.FC = () => {
         />
 
         {/* Mobile bottom tab bar */}
-        <BottomNav viewType={viewType} setViewType={setViewType} />
+        <BottomNav viewType={viewType} setViewType={setViewType} hasCircles={circles.length > 0} />
 
 
 

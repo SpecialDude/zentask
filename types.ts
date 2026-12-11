@@ -20,7 +20,7 @@ export enum RecurrencePattern {
   WEEKDAYS = 'WEEKDAYS'
 }
 
-export type ViewType = 'LIST' | 'KANBAN' | 'DASHBOARD' | 'SETTINGS' | 'LISTS' | 'ADMIN_FEEDBACK' | 'ADMIN_ANALYTICS' | 'INTEGRATIONS';
+export type ViewType = 'LIST' | 'KANBAN' | 'DASHBOARD' | 'SETTINGS' | 'LISTS' | 'ADMIN_FEEDBACK' | 'ADMIN_ANALYTICS' | 'INTEGRATIONS' | 'SUMMIT' | 'CIRCLES';
 
 export interface AdminAnalyticsData {
   total_users: number;
@@ -29,6 +29,118 @@ export interface AdminAnalyticsData {
   tasks_completion_rate: number;
   total_quick_lists: number;
   total_feedback: number;
+}
+
+export interface MyStats {
+  xp: number;
+  pillars: {
+    execute: number;
+    plan: number;
+    organise: number;
+    improve: number;
+  };
+  adjustments: number;
+  completed: number;
+  streaks: {
+    current: number;
+    best: number;
+    last_completed_date: string | null;
+  };
+  rank: {
+    title: string;
+    emoji: string;
+    min_xp: number;
+    progress_pct: number;
+    position: number | null;
+    total_users: number;
+    percentile?: number;
+  };
+  next_rank: {
+    title: string;
+    emoji: string;
+    min_xp: number;
+    xp_to_next: number;
+  } | null;
+  milestones: {
+    next: number | null;
+    completed: number;
+    remaining: number;
+  };
+  rule_version: string;
+  rules: MyStatsRules;
+  limits: MyStatsLimits;
+  backfill_source: string;
+}
+
+export interface MyStatsRules {
+  task_priority_xp: Record<string, number>;
+  task_priority_fallback_xp: number;
+  pillar_activities: {
+    daily_planned: number;
+    weekly_planned: number;
+    category_established: number;
+    quick_list_established: number;
+    weekly_review_completed: number;
+  };
+  zen_ranks: Array<{ title: string; emoji: string; min_xp: number }>;
+  completion_milestones: number[];
+}
+
+export interface MyStatsLimits {
+  weekly_plan_min_days: number;
+  weekly_plan_window_days: number;
+  category_task_threshold: number;
+  category_weekly_cap: number;
+  quick_list_item_threshold: number;
+  quick_list_weekly_cap: number;
+  streak_milestones: number[];
+  planning_streak_weeks: number;
+}
+
+export type AchievementCategory =
+  | 'milestone'
+  | 'rank'
+  | 'streak'
+  | 'pillar'
+  | 'competition'
+  | 'challenge';
+
+export interface AchievementCatalogueEntry {
+  key: string;
+  title: string;
+  description: string;
+  category: AchievementCategory;
+}
+
+export interface EarnedAchievement extends AchievementCatalogueEntry {
+  period_key: string;
+  awarded_at: string;
+  evidence: Record<string, unknown> | null;
+}
+
+export interface GalleryBadge {
+  source: string;
+  key: string;
+  title: string;
+  description: string;
+  earned_at: string;
+  evidence: Record<string, unknown> | null;
+  reconstructed: boolean;
+}
+
+export interface AchievementRecommendation extends AchievementCatalogueEntry {
+  progress: {
+    current: number;
+    target: number;
+    pct: number;
+  };
+}
+
+export interface AchievementsResponse {
+  achievements: EarnedAchievement[];
+  catalogue: AchievementCatalogueEntry[];
+  gallery: GalleryBadge[];
+  recommendations: AchievementRecommendation[];
 }
 
 export interface AdminAnalyticsTimeSeriesData {
@@ -207,6 +319,8 @@ export enum NotificationType {
   MCP_CATEGORY_UPDATED = 'mcp_category_updated',
   MCP_CATEGORY_DELETED = 'mcp_category_deleted',
   DAILY_PLAN = 'daily_plan',
+  CIRCLE_INVITE = 'circle_invite',
+  CIRCLE_ACTIVITY = 'circle_activity',
 }
 
 export enum NotificationStatus {
@@ -280,6 +394,20 @@ export interface EngagementStatus {
 
 export type EngagementEventName = 'displayed' | 'clicked' | 'dismissed';
 
+export interface WeeklyReviewStatus {
+  last_finished_week: string;
+  default_week_start: string;
+  completed_weeks: string[];
+}
+
+export interface WeeklyReviewCompletion {
+  iso_week: string;
+  week_start: string;
+  completed_at: string;
+  awarded: boolean;
+  xp: number;
+}
+
 export interface EngagementEventInput {
   event_id: string;
   event: EngagementEventName;
@@ -348,4 +476,281 @@ export interface WebPushSubscription {
     p256dh: string;
     auth: string;
   };
+}
+
+export interface MyProfile {
+  username: string | null;
+  leaderboard_opt_in: boolean;
+  leaderboard_joined_at: string | null;
+  share_activity_feed: boolean;
+  username_changed_at: string | null;
+  can_change_username_at: string | null;
+  username_cooldown_days: number;
+  username_grace_days: number;
+}
+
+export interface UsernameAvailability {
+  username: string;
+  available: boolean;
+  reason: 'invalid' | 'taken' | null;
+}
+
+export interface LeaderboardEntry {
+  position: number;
+  user_id: string;
+  username: string;
+  display_name: string;
+  xp: number;
+  pillars: {
+    execute: number;
+    plan: number;
+    organise: number;
+    improve: number;
+  };
+}
+
+export interface LeaderboardPage {
+  entries: LeaderboardEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+  me: { position: number | null; total_users: number };
+}
+
+export interface CrownHolder {
+  user_id: string;
+  username: string;
+  display_name: string;
+  started_at: string | null;
+  xp_at_start: number;
+  estimated: boolean;
+}
+
+export interface CrownChallenger {
+  position: number;
+  username: string;
+  display_name: string;
+  xp: number;
+}
+
+export interface CrownState {
+  holder: CrownHolder | null;
+  challengers: CrownChallenger[];
+  total: number;
+}
+
+export interface WeeklyPosition {
+  xp: number;
+  position: number | null;
+  total_users: number;
+  joined: boolean;
+}
+
+export interface LeaderboardMe {
+  joined: boolean;
+  username: string | null;
+  rank: { position: number | null; total_users: number };
+  week: WeeklyPosition;
+  provisional_hours: number;
+}
+
+export interface WeeklyLadderWeek {
+  iso_week: string;
+  week_start: string;
+  provisional: boolean;
+  data_source: 'authoritative' | 'reconstructed';
+  entries: Array<{
+    rank: number | null;
+    username: string;
+    display_name: string;
+    xp: number;
+  }>;
+}
+
+export interface WeeklyLadderHistory {
+  weeks: WeeklyLadderWeek[];
+  limit_weeks: number;
+  provisional_hours: number;
+}
+
+// ==================== Circles & inbox ====================
+
+export interface PillarSplit {
+  execute: number;
+  plan: number;
+  organise: number;
+  improve: number;
+}
+
+export type CircleRole = 'owner' | 'member';
+
+export interface CircleSummary {
+  id: string;
+  name: string;
+  description: string;
+  member_cap: number;
+  member_count: number;
+  role: CircleRole | null;
+  join_code: string;
+  share_path: string;
+  created_at: string;
+  archived_at: string | null;
+}
+
+export interface CircleMemberSummary {
+  user_id: string;
+  username: string;
+  display_name: string;
+  role: CircleRole;
+  joined_at: string;
+  xp: number;
+  pillars: PillarSplit;
+  completed: number;
+  current_streak: number;
+}
+
+export interface CircleDetail extends CircleSummary {
+  members: CircleMemberSummary[];
+  can_manage: boolean;
+}
+
+export interface CircleJoinResult {
+  circle_id: string;
+  name: string;
+  already_member: boolean;
+}
+
+export interface MyCircleInvite {
+  invite_id: number;
+  token: string;
+  circle_id: string;
+  circle_name: string;
+  inviter: string;
+  expires_at: string;
+}
+
+export interface CirclePendingInvite {
+  invite_id: number;
+  email: string | null;
+  invited_user_id: string | null;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface CircleInviteResult {
+  invite_id: number;
+  circle_id: string;
+  channel: 'handle' | 'email';
+  username: string | null;
+  circle_name: string;
+  inviter: string;
+  token: string;
+  expires_at: string;
+}
+
+export type CircleWindow = 'day' | 'week' | 'all';
+
+export type CircleBadge = 'gold' | 'silver' | 'bronze';
+
+export interface CircleLeaderboardEntry {
+  rank: number;
+  user_id: string;
+  username: string;
+  display_name: string;
+  xp: number;
+  completed: number;
+  pillars: PillarSplit;
+  first_at: string | null;
+  badge: CircleBadge | null;
+}
+
+export interface CircleLeaderboard {
+  window: CircleWindow;
+  entries: CircleLeaderboardEntry[];
+}
+
+export interface CircleFeedEntry {
+  day: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  xp: number;
+  completed: number;
+  pillars: PillarSplit;
+}
+
+export interface CircleFeed {
+  days: number;
+  share_activity_feed: boolean;
+  entries: CircleFeedEntry[];
+}
+
+export type ChallengeMetric = 'xp' | 'completions' | 'active_days';
+
+export interface CircleChallenge {
+  id: string;
+  template: string;
+  title: string;
+  metric: ChallengeMetric;
+  target: number;
+  progress: number | null;
+  percent: number | null;
+  starts_at: string;
+  ends_at: string;
+  completed_at: string | null;
+  succeeded: boolean | null;
+  cancelled_at: string | null;
+  days_left: number;
+  is_owner: boolean;
+}
+
+export interface CircleChallengeTemplate {
+  key: string;
+  title: string;
+  description: string;
+  metric: ChallengeMetric;
+  unit: string;
+  per_member_week: number;
+}
+
+export interface CircleChallenges {
+  active: CircleChallenge | null;
+  history: CircleChallenge[];
+  templates: CircleChallengeTemplate[];
+  max_weeks: number;
+  can_manage: boolean;
+}
+
+export interface WeeklyRecapBadge {
+  key: string;
+  title: string;
+  period_key: string;
+  awarded_at: string;
+}
+
+export interface WeeklyRecap {
+  week_start: string;
+  iso_week: string;
+  xp: number;
+  completions: number;
+  active_days: number;
+  best_day: { date: string; xp: number } | null;
+  current_streak: number;
+  rank: { now: number | null; last_week: number | null; change: number | null };
+  badges: WeeklyRecapBadge[];
+}
+
+export interface InboxItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface InboxPage {
+  items: InboxItem[];
+  unread_count: number;
 }
