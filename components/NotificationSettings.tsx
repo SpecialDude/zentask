@@ -307,6 +307,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
       [NotificationType.DAILY_PLAN]: 'Morning Reminder',
       [NotificationType.CIRCLE_INVITE]: 'Circle Invites',
       [NotificationType.CIRCLE_ACTIVITY]: 'Circle Activity',
+      [NotificationType.PRODUCT_UPDATES]: 'Product updates',
     };
     return labels[type] || type;
   };
@@ -316,6 +317,7 @@ const NotificationSettings: React.FC<NotificationSettingsProps> = ({ userId }) =
     if (type === NotificationType.DAILY_PLAN) return '☀️';
     if (type === NotificationType.CIRCLE_INVITE) return '✉️';
     if (type === NotificationType.CIRCLE_ACTIVITY) return '👥';
+    if (type === NotificationType.PRODUCT_UPDATES) return '📣';
     if (type.includes('task')) return '✅';
     if (type.includes('list')) return '📝';
     if (type.includes('category')) return '🏷️';
