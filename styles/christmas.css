@@ -1,0 +1,276 @@
+/* ==========================================================================
+   Christmas season theme
+   Scoped under html.christmas; light/dark follow the existing html.dark class.
+   -------------------------------------------------------------------------- */
+
+html.christmas {
+  --zt-primary: 11 122 75; /* evergreen */
+}
+
+html.christmas.dark {
+  --zt-primary: 16 185 129; /* aurora emerald */
+}
+
+/* Primary surfaces switch to deep pine text in dark mode so the emerald
+   accent stays readable. */
+html.christmas.dark .bg-primary,
+html.christmas.dark .bg-primary.text-white {
+  color: #03251a;
+}
+
+/* --- Backdrop ------------------------------------------------------------ */
+
+html.christmas body {
+  background: linear-gradient(180deg, #f4faff 0%, #e9f2fb 45%, #eef6fc 100%);
+}
+
+html.christmas.dark body {
+  background:
+    radial-gradient(1100px 540px at 12% -8%, rgba(20, 92, 112, 0.5), transparent 70%),
+    radial-gradient(900px 480px at 108% 8%, rgba(16, 74, 96, 0.45), transparent 72%),
+    linear-gradient(180deg, #062233 0%, #051a29 55%, #04121d 100%);
+}
+
+/* The app shell paints its own slate background; let the seasonal gradient
+   show through. Only the full-height shell is targeted, not small chips. */
+html.christmas #root > .bg-slate-50 {
+  background-color: transparent;
+}
+
+/* --- Chrome -------------------------------------------------------------- */
+
+html.christmas aside {
+  background-color: #f2faf4;
+  background-image: linear-gradient(180deg, rgba(11, 122, 75, 0.07), rgba(11, 122, 75, 0) 55%);
+}
+
+html.christmas.dark aside {
+  background-color: #0a1d1a;
+  background-image: linear-gradient(180deg, rgba(52, 211, 153, 0.09), rgba(0, 0, 0, 0) 55%);
+}
+
+html.christmas header {
+  background-color: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 26px -20px rgba(11, 66, 46, 0.5);
+}
+
+html.christmas.dark header {
+  background-color: rgba(6, 24, 36, 0.88);
+  box-shadow: 0 10px 28px -20px rgba(0, 0, 0, 0.85);
+}
+
+/* Settled snow along the top edge of the header. */
+html.christmas header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 10px;
+  background:
+    radial-gradient(14px 6px at 12% 0, rgba(255, 255, 255, 0.85), transparent 70%),
+    radial-gradient(22px 8px at 32% 0, rgba(255, 255, 255, 0.7), transparent 72%),
+    radial-gradient(16px 7px at 58% 0, rgba(255, 255, 255, 0.8), transparent 70%),
+    radial-gradient(26px 9px at 82% 0, rgba(255, 255, 255, 0.75), transparent 72%);
+  pointer-events: none;
+}
+
+/* String lights along the bottom border. */
+html.christmas header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(11, 122, 75, 0.55) 0 26px,
+    rgba(201, 162, 39, 0.75) 26px 30px,
+    rgba(179, 32, 46, 0.6) 30px 34px,
+    rgba(125, 211, 252, 0.65) 34px 38px
+  );
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Icy card borders. */
+html.christmas main .rounded-2xl.border {
+  border-color: rgba(148, 190, 222, 0.55);
+}
+
+html.christmas.dark main .rounded-2xl.border {
+  border-color: rgba(56, 120, 150, 0.4);
+}
+
+/* --- CSS snowfall (decorative level) ------------------------------------- */
+
+.season-snow-css {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.season-snow-css span {
+  --flake: rgba(255, 255, 255, 0.9);
+  position: absolute;
+  inset: -20% 0;
+  background-repeat: repeat;
+  will-change: background-position;
+}
+
+html:not(.dark) .season-snow-css span {
+  --flake: rgba(130, 172, 209, 0.7);
+}
+
+.season-snow-css span:nth-child(1) {
+  background-image:
+    radial-gradient(2.4px 2.4px at 30px 42px, var(--flake), transparent 62%),
+    radial-gradient(1.6px 1.6px at 118px 96px, var(--flake), transparent 62%),
+    radial-gradient(2px 2px at 74px 150px, var(--flake), transparent 62%),
+    radial-gradient(1.4px 1.4px at 156px 24px, var(--flake), transparent 62%);
+  background-size: 180px 180px;
+  animation: season-snow-fall 18s linear infinite;
+}
+
+.season-snow-css span:nth-child(2) {
+  background-image:
+    radial-gradient(1.6px 1.6px at 22px 70px, var(--flake), transparent 62%),
+    radial-gradient(1.2px 1.2px at 96px 30px, var(--flake), transparent 62%),
+    radial-gradient(1.8px 1.8px at 140px 120px, var(--flake), transparent 62%);
+  background-size: 140px 140px;
+  animation: season-snow-fall 26s linear infinite reverse;
+  opacity: 0.7;
+}
+
+@keyframes season-snow-fall {
+  from {
+    background-position: 0 -180px;
+  }
+  to {
+    background-position: 0 180px;
+  }
+}
+
+/* --- Canvas snowfall (full level) ---------------------------------------- */
+
+.season-snow-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* --- Frost veil ---------------------------------------------------------- */
+
+.season-frost {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 2.4s ease;
+}
+
+html.christmas-frost-1 .season-frost {
+  opacity: 0.16;
+}
+
+html.christmas-frost-2 .season-frost {
+  opacity: 0.3;
+}
+
+html.christmas-frost-3 .season-frost {
+  opacity: 0.44;
+}
+
+html.christmas-frost-4 .season-frost {
+  opacity: 0.6;
+}
+
+html.christmas-frost-5 .season-frost {
+  opacity: 0.74;
+}
+
+.season-frost::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(closest-side at 0% 0%, rgba(226, 242, 255, 0.95), transparent 100%) 0 0 / 55% 42% no-repeat,
+    radial-gradient(closest-side at 100% 0%, rgba(214, 235, 255, 0.85), transparent 100%) 100% 0 / 58% 44% no-repeat,
+    radial-gradient(closest-side at 0% 100%, rgba(214, 235, 255, 0.8), transparent 100%) 0 100% / 60% 46% no-repeat,
+    radial-gradient(closest-side at 100% 100%, rgba(226, 242, 255, 0.9), transparent 100%) 100% 100% / 58% 44% no-repeat;
+  filter: blur(3px);
+}
+
+.season-frost::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cg fill='none' stroke='%23a9cce8' stroke-width='1.2' opacity='0.7'%3E%3Cpath d='M30,30L62,62M46,32L64,50M32,46L50,64'/%3E%3Cpath d='M200,40L232,72M216,42L234,60M202,56L220,74'/%3E%3Cpath d='M40,210L76,246M56,212L74,230M42,226L60,244'/%3E%3Cpath d='M190,200L226,236M206,202L224,220M192,216L210,234'/%3E%3Cpath d='M130,96L130,136M118,106L130,118M142,106L130,118M118,128L130,116M142,128L130,116'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 260px 260px;
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+}
+
+html.christmas-frost-4 .season-frost,
+html.christmas-frost-5 .season-frost {
+  background: radial-gradient(120% 90% at 50% 50%, rgba(210, 235, 255, 0) 40%, rgba(198, 228, 252, 0.5) 100%);
+}
+
+/* --- Thaw ---------------------------------------------------------------- */
+
+.season-thaw {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(180deg, rgba(196, 228, 253, 0.6), rgba(196, 228, 253, 0) 58%),
+    repeating-linear-gradient(90deg, transparent 0 42px, rgba(214, 236, 255, 0.5) 42px 45px, transparent 45px 90px);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 55%, transparent 85%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 55%, transparent 85%);
+}
+
+html.season-thawing .season-thaw {
+  animation: season-thaw-sweep 2.6s ease-out both;
+}
+
+html.season-thawing .season-frost {
+  opacity: 0 !important;
+  transition: opacity 1.8s ease;
+}
+
+@keyframes season-thaw-sweep {
+  0% {
+    opacity: 0;
+    transform: translateY(-6%);
+  }
+  18% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4%);
+  }
+}
+
+/* --- Accessibility ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .season-snow-css span {
+    animation: none !important;
+  }
+
+  .season-thaw {
+    display: none;
+  }
+
+  .season-frost {
+    transition: none;
+  }
+}

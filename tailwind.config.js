@@ -14,7 +14,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#6366f1',
+        // CSS variable so the Christmas season can retint every primary
+        // surface without selector overrides.
+        primary: 'rgb(var(--zt-primary) / <alpha-value>)',
       },
     },
   },

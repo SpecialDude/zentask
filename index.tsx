@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import './styles.css';
 import App from './App';
 import { ToastProvider } from './components/Toast';
+import { SeasonProvider } from './components/season';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -14,7 +15,9 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <ToastProvider>
-      <App />
+      <SeasonProvider>
+        <App />
+      </SeasonProvider>
     </ToastProvider>
   </React.StrictMode>
 );

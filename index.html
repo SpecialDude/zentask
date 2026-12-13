@@ -163,6 +163,26 @@
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
 
+    <!-- Christmas season theme: applied before first paint to avoid a flash. -->
+    <script>
+        (function () {
+            try {
+                var now = new Date();
+                var month = now.getMonth();
+                var season = month === 11
+                    ? now.getFullYear()
+                    : (month === 0 && now.getDate() <= 6 ? now.getFullYear() - 1 : null);
+                if (season === null) return;
+                var prefs = null;
+                try { prefs = JSON.parse(localStorage.getItem('zentask.christmas') || 'null'); } catch (e) { prefs = null; }
+                var sameSeason = prefs && prefs.season === season;
+                if (sameSeason && prefs.enabled === false) return;
+                document.documentElement.classList.add('christmas');
+                if (sameSeason && prefs.level === 3) document.documentElement.classList.add('christmas-full');
+            } catch (e) { /* Theme is optional; never block boot. */ }
+        })();
+    </script>
+
     <!-- Service Worker Registration -->
     <script>
         if ('serviceWorker' in navigator) {
