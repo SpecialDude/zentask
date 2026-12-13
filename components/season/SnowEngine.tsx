@@ -18,6 +18,9 @@ interface Flake {
   vy: number;
   phase: number;
   drift: number;
+  rot: number;
+  spin: number;
+  bucket: number;
 }
 
 interface Surface {
@@ -60,13 +63,62 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
       return {
         x: Math.random() * width,
         y: -Math.random() * height,
-        r: 1 + depth * 2,
+        r: 1.8 + depth * 3.2,
         vx: 0,
-        vy: 14 + depth * 32,
+        vy: 10 + depth * 24,
         phase: Math.random() * Math.PI * 2,
         drift: 5 + Math.random() * 12,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 1.2,
+        bucket: 0,
       };
     }
+
+    // A six-arm crystal: distant flakes stay soft dots, close ones get full
+    // arms with branch stubs so the shape reads as a snowflake. Flakes are
+    // grouped into fixed depth buckets so a frame costs eight draw calls
+    // instead of one per flake, with no per-frame allocations.
+    const TWO_PI = Math.PI * 2;
+    const BUCKETS = [
+      { alpha: 0.5, width: 0, fill: true },
+      { alpha: 0.55, width: 0, fill: true },
+      { alpha: 0.6, width: 0.75, fill: false },
+      { alpha: 0.7, width: 0.75, fill: false },
+      { alpha: 0.8, width: 0.75, fill: false },
+      { alpha: 0.6, width: 1, fill: false },
+      { alpha: 0.7, width: 1, fill: false },
+      { alpha: 0.8, width: 1, fill: false },
+    ];
+
+    const bucketFor = (flake: Flake): number => {
+      if (flake.r < 2.4) return 0.4 + flake.r * 0.06 < 0.53 ? 0 : 1;
+      const alpha = 0.35 + flake.r * 0.09;
+      const base = alpha <= 0.62 ? 2 : alpha <= 0.72 ? 3 : 4;
+      return base + (flake.r > 3.8 ? 3 : 0);
+    };
+
+    const traceCrystal = (flake: Flake) => {
+      const { x, y, r } = flake;
+      for (let arm = 0; arm < 6; arm += 1) {
+        const angle = flake.rot + (arm * Math.PI) / 3;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + dx * r, y + dy * r);
+        const bx = x + dx * r * 0.58;
+        const by = y + dy * r * 0.58;
+        ctx.moveTo(bx, by);
+        ctx.lineTo(
+          bx + Math.cos(angle + 0.62) * r * 0.24,
+          by + Math.sin(angle + 0.62) * r * 0.24
+        );
+        ctx.moveTo(bx, by);
+        ctx.lineTo(
+          bx + Math.cos(angle - 0.62) * r * 0.24,
+          by + Math.sin(angle - 0.62) * r * 0.24
+        );
+      }
+    };
 
     const resize = () => {
       width = window.innerWidth;
@@ -76,7 +128,7 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.round(Math.min(160, Math.max(55, width / 7)));
+      const count = Math.round(Math.min(130, Math.max(45, width / 8)));
       // Seed across the whole viewport so the snowfall reads immediately
       // instead of trickling in from the top after several seconds.
       flakes = Array.from({ length: count }, () => {
@@ -109,7 +161,7 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
 
       const melting = time < meltUntil;
       const dark = document.documentElement.classList.contains('dark');
-      ctx.fillStyle = dark ? 'rgba(244, 251, 255, 0.9)' : 'rgba(110, 150, 190, 0.75)';
+      const flakeColor = dark ? 'rgba(240, 248, 255, 0.95)' : 'rgba(96, 132, 171, 0.9)';
 
       for (const surface of surfaces) {
         surface.cap = Math.max(0, surface.cap - (melting ? 0.9 : 0.004) * dt);
@@ -118,6 +170,7 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
 
       for (const flake of flakes) {
         flake.phase += dt * 0.9;
+        flake.rot += flake.spin * dt;
         flake.x += (flake.vx + Math.sin(flake.phase) * flake.drift) * dt;
         flake.y += flake.vy * dt;
         flake.vx *= 0.985;
@@ -151,10 +204,35 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
           flake.y = -4;
         }
 
-        ctx.globalAlpha = 0.4 + flake.r * 0.22;
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
-        ctx.fill();
+        flake.bucket = bucketFor(flake);
+      }
+
+      ctx.fillStyle = flakeColor;
+      ctx.strokeStyle = flakeColor;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < BUCKETS.length; i += 1) {
+        const spec = BUCKETS[i];
+        let any = false;
+        ctx.globalAlpha = spec.alpha;
+        if (spec.fill) {
+          ctx.beginPath();
+          for (const flake of flakes) {
+            if (flake.bucket !== i) continue;
+            any = true;
+            ctx.moveTo(flake.x + flake.r, flake.y);
+            ctx.arc(flake.x, flake.y, flake.r, 0, TWO_PI);
+          }
+          if (any) ctx.fill();
+        } else {
+          ctx.lineWidth = spec.width;
+          ctx.beginPath();
+          for (const flake of flakes) {
+            if (flake.bucket !== i) continue;
+            any = true;
+            traceCrystal(flake);
+          }
+          if (any) ctx.stroke();
+        }
       }
       ctx.globalAlpha = 1;
 

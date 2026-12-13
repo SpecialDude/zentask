@@ -75,25 +75,6 @@ html.christmas header::before {
   pointer-events: none;
 }
 
-/* String lights along the bottom border. */
-html.christmas header::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 3px;
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(11, 122, 75, 0.55) 0 26px,
-    rgba(201, 162, 39, 0.75) 26px 30px,
-    rgba(179, 32, 46, 0.6) 30px 34px,
-    rgba(125, 211, 252, 0.65) 34px 38px
-  );
-  opacity: 0.55;
-  pointer-events: none;
-}
-
 /* Icy card borders. */
 html.christmas main .rounded-2xl.border {
   border-color: rgba(148, 190, 222, 0.55);
@@ -101,6 +82,12 @@ html.christmas main .rounded-2xl.border {
 
 html.christmas.dark main .rounded-2xl.border {
   border-color: rgba(56, 120, 150, 0.4);
+}
+
+/* The AI Plan gradient fades into the primary colour; with the evergreen
+   primary that would sweep through green, so keep it on its purple ramp. */
+html.christmas header .bg-gradient-to-r.from-purple-600.to-primary {
+  --tw-gradient-to: #4f46e5 var(--tw-gradient-to-position);
 }
 
 /* --- CSS snowfall (decorative level) ------------------------------------- */
@@ -113,36 +100,32 @@ html.christmas.dark main .rounded-2xl.border {
   overflow: hidden;
 }
 
+/* Two tiled layers of six-arm crystals, widely spaced so they read as falling
+   snow rather than wallpaper; the light theme tints them a muted ice blue so
+   they stay visible on the pale backdrop. */
 .season-snow-css span {
-  --flake: rgba(255, 255, 255, 0.9);
+  --flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cdefs%3E%3Cg id='f' fill='none' stroke='%23ffffff' stroke-width='1.15' stroke-linecap='round'%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(60)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(120)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(180)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(240)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(300)'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' transform='translate(38 52) scale(1.1)'/%3E%3Cuse href='%23f' transform='translate(154 96) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(88 182) scale(0.85)'/%3E%3C/svg%3E");
   position: absolute;
   inset: -20% 0;
+  background-image: var(--flake);
   background-repeat: repeat;
   will-change: background-position;
 }
 
 html:not(.dark) .season-snow-css span {
-  --flake: rgba(130, 172, 209, 0.7);
+  --flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cdefs%3E%3Cg id='f' fill='none' stroke='%237f9db8' stroke-width='1.15' stroke-linecap='round'%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(60)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(120)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(180)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(240)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(300)'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23f' transform='translate(38 52) scale(1.1)'/%3E%3Cuse href='%23f' transform='translate(154 96) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(88 182) scale(0.85)'/%3E%3C/svg%3E");
 }
 
 .season-snow-css span:nth-child(1) {
-  background-image:
-    radial-gradient(2.4px 2.4px at 30px 42px, var(--flake), transparent 62%),
-    radial-gradient(1.6px 1.6px at 118px 96px, var(--flake), transparent 62%),
-    radial-gradient(2px 2px at 74px 150px, var(--flake), transparent 62%),
-    radial-gradient(1.4px 1.4px at 156px 24px, var(--flake), transparent 62%);
-  background-size: 180px 180px;
-  animation: season-snow-fall 18s linear infinite;
+  background-size: 240px 240px;
+  animation: season-snow-fall 26s linear infinite;
+  opacity: 0.55;
 }
 
 .season-snow-css span:nth-child(2) {
-  background-image:
-    radial-gradient(1.6px 1.6px at 22px 70px, var(--flake), transparent 62%),
-    radial-gradient(1.2px 1.2px at 96px 30px, var(--flake), transparent 62%),
-    radial-gradient(1.8px 1.8px at 140px 120px, var(--flake), transparent 62%);
-  background-size: 140px 140px;
-  animation: season-snow-fall 26s linear infinite reverse;
-  opacity: 0.7;
+  background-size: 360px 360px;
+  animation: season-snow-fall 40s linear infinite reverse;
+  opacity: 0.3;
 }
 
 @keyframes season-snow-fall {
