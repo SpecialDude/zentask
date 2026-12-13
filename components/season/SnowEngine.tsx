@@ -3,7 +3,7 @@
  *
  * Level 1 renders two tiled CSS layers. Level 3 swaps in a canvas where flakes
  * ride the wind and settle on UI surfaces ([data-snowcap], plus header, aside,
- * nav, sections and buttons), melting back over time. Reduced motion keeps the
+ * sections and buttons), melting back over time. Reduced motion keeps the
  * static layers and never starts the loop.
  */
 
@@ -29,7 +29,7 @@ interface Surface {
   cap: number;
 }
 
-const SURFACE_SELECTOR = '[data-snowcap], header, aside, nav, main section, button';
+const SURFACE_SELECTOR = '[data-snowcap], header, aside, main section, button';
 const SURFACE_LIMIT = 70;
 const MIN_WIDTH = 48;
 const MIN_HEIGHT = 24;
@@ -164,7 +164,7 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
       const flakeColor = dark ? 'rgba(240, 248, 255, 0.95)' : 'rgba(96, 132, 171, 0.9)';
 
       for (const surface of surfaces) {
-        surface.cap = Math.max(0, surface.cap - (melting ? 0.9 : 0.004) * dt);
+        surface.cap = Math.max(0, surface.cap - (melting ? 0.9 : 0.006) * dt);
         caps.set(surface.el, surface.cap);
       }
 
@@ -189,8 +189,8 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
               flake.y >= rect.top - 3 &&
               flake.y <= rect.top + 3
             ) {
-              if (Math.random() < 0.45) {
-                surface.cap = Math.min(1, surface.cap + 0.12);
+              if (Math.random() < 0.4) {
+                surface.cap = Math.min(1, surface.cap + 0.1);
                 caps.set(surface.el, surface.cap);
               }
               settled = true;
@@ -239,10 +239,15 @@ const SnowEngine: React.FC<{ level: ChristmasLevel }> = ({ level }) => {
       for (const surface of surfaces) {
         if (surface.cap <= 0.02) continue;
         const { rect } = surface;
-        const capHeight = 1.5 + surface.cap * 4;
+        const capHeight = 0.8 + surface.cap * 2.2;
         const gradient = ctx.createLinearGradient(0, rect.top - capHeight, 0, rect.top + 2);
-        gradient.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        gradient.addColorStop(1, 'rgba(186, 216, 240, 0.35)');
+        gradient.addColorStop(
+          0,
+          dark
+            ? `rgba(219, 240, 255, ${0.3 + surface.cap * 0.4})`
+            : `rgba(255, 255, 255, ${0.45 + surface.cap * 0.4})`
+        );
+        gradient.addColorStop(1, dark ? 'rgba(120, 170, 205, 0.12)' : 'rgba(186, 216, 240, 0.22)');
         ctx.fillStyle = gradient;
         ctx.beginPath();
         ctx.roundRect(
