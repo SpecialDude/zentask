@@ -8,12 +8,108 @@ interface LandingPageProps {
     userId?: string;
 }
 
+const featureIcons: Record<string, React.ReactNode> = {
+    checklist: (
+        <>
+            <path d="M9 6h11M9 12h11M9 18h11" />
+            <path d="M4 6l1.2 1.2L7.5 5M4 12l1.2 1.2L7.5 11M4 18l1.2 1.2L7.5 17" />
+        </>
+    ),
+    sparkles: (
+        <>
+            <path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3z" />
+            <path d="M18.5 15.5l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7.7-1.9z" />
+        </>
+    ),
+    plug: (
+        <>
+            <path d="M9 7V3M15 7V3" />
+            <path d="M7 7h10v4a5 5 0 01-10 0V7z" />
+            <path d="M12 16v5" />
+        </>
+    ),
+    list: (
+        <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+    ),
+    repeat: (
+        <>
+            <path d="M17 2l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 014-4h14" />
+            <path d="M7 22l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 01-4 4H3" />
+        </>
+    ),
+    flame: (
+        <path d="M12 22c4 0 7-2.7 7-6.5 0-3.5-2.8-6-4.5-8.5-.7-1-1.5-2.3-2.5-4-1 1.7-1.8 3-2.5 4C7.8 9.5 5 12 5 15.5 5 19.3 8 22 12 22z" />
+    ),
+    trophy: (
+        <>
+            <path d="M8 4h8v3a4 4 0 01-8 0V4z" />
+            <path d="M6 6H4v2a3 3 0 003 3M18 6h2v2a3 3 0 01-3 3" />
+            <path d="M12 11v4M9 20h6M10 17h4v3h-4z" />
+        </>
+    ),
+    users: (
+        <>
+            <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+        </>
+    ),
+    target: (
+        <>
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" />
+            <circle cx="12" cy="12" r="1" />
+        </>
+    ),
+    link: (
+        <>
+            <path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5" />
+            <path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1.5-1.5" />
+        </>
+    ),
+    bell: (
+        <>
+            <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.7 21a2 2 0 01-3.4 0" />
+        </>
+    ),
+    device: (
+        <>
+            <rect x="7" y="2" width="10" height="20" rx="2" />
+            <path d="M11 18h2" />
+        </>
+    ),
+};
+
+const FeatureIcon: React.FC<{ name: string }> = ({ name }) => (
+    <svg
+        className="w-6 h-6"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+    >
+        {featureIcons[name]}
+    </svg>
+);
+
 const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onGoToApp, userId }) => {
     const [isScrolled, setIsScrolled] = useState(false);
     const [activeScreenshot, setActiveScreenshot] = useState(0);
     const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
     const [isButtonVisible, setIsButtonVisible] = useState(true);
-    const [isHowItWorksVisible, setIsHowItWorksVisible] = useState(false);
+    // Reveal on scroll, but never leave the section invisible when the
+    // observer is unavailable or motion is reduced.
+    const [isHowItWorksVisible, setIsHowItWorksVisible] = useState(() =>
+        typeof window !== 'undefined' &&
+        (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+            !('IntersectionObserver' in window))
+    );
     const lastScrollY = React.useRef(0);
     const howItWorksRef = React.useRef<HTMLElement>(null);
 
@@ -57,16 +153,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // Auto-rotate screenshots
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setActiveScreenshot(prev => (prev + 1) % 3);
-        }, 4000);
-        return () => clearInterval(interval);
-    }, []);
-
     // Intersection Observer for How It Works section
     useEffect(() => {
+        if (isHowItWorksVisible || !('IntersectionObserver' in window)) return;
         const observer = new IntersectionObserver(
             ([entry]) => {
                 if (entry.isIntersecting) {
@@ -81,48 +170,68 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
         }
 
         return () => observer.disconnect();
-    }, []);
+    }, [isHowItWorksVisible]);
 
     const features = [
         {
-            icon: '✅',
+            icon: 'checklist',
             title: 'Smart Task Management',
-            description: 'Create tasks with subtasks, set priorities, and track progress with beautiful visual indicators.'
+            description: 'Break work into subtasks, set priorities and track progress with clear visual indicators.'
         },
         {
-            icon: '📋',
+            icon: 'sparkles',
+            title: 'AI Planner',
+            description: 'Describe a goal and ZenTask turns it into an ordered plan of tasks you can edit and schedule.'
+        },
+        {
+            icon: 'plug',
+            title: 'MCP Integrations',
+            description: 'Connect Claude, Cursor or any MCP client and manage everything in natural language — 36 tools, OAuth-secured.'
+        },
+        {
+            icon: 'list',
             title: 'Quick Lists & Documents',
-            description: 'Capture ideas fast with bullet lists, checklists, or rich document-style notes.'
+            description: 'Capture ideas fast with bullet lists, checklists or document-style notes.'
         },
         {
-            icon: '🤖',
-            title: 'AI Planning Assistant',
-            description: 'Let AI help you break down complex projects into actionable tasks automatically.'
-        },
-        {
-            icon: '🔮',
-            title: 'Claude AI Integration',
-            description: 'Connect Claude to manage your tasks naturally with voice commands and smart assistance.'
-        },
-        {
-            icon: '🔄',
+            icon: 'repeat',
             title: 'Recurring Tasks',
-            description: 'Set daily, weekly, or monthly recurring tasks. Never forget routine activities.'
+            description: 'Daily, weekly or monthly routines that regenerate on schedule.'
         },
         {
-            icon: '📊',
-            title: 'Progress Dashboard',
-            description: 'Visualize your productivity with insights on completion rates and streaks.'
+            icon: 'flame',
+            title: 'Streaks & Achievements',
+            description: 'Stay motivated with streaks, achievements and your Zen Rank as the work adds up.'
         },
         {
-            icon: '🔗',
-            title: 'Jira Integration',
-            description: 'Import and sync your Jira issues seamlessly with your personal task workflow.'
+            icon: 'trophy',
+            title: 'Summit Leaderboard',
+            description: 'Join the weekly ladder, earn crowns and compare progress — opt-in and privacy-first.'
         },
         {
-            icon: '📱',
-            title: 'Works Everywhere',
-            description: 'Install as an app on any device. Works offline, syncs when connected.'
+            icon: 'users',
+            title: 'Circles',
+            description: 'Share a private leaderboard and activity feed with friends, family or teammates.'
+        },
+        {
+            icon: 'target',
+            title: 'Challenges',
+            description: 'Take on longer challenges and track shared progress with your circle.'
+        },
+        {
+            icon: 'link',
+            title: 'Jira Import',
+            description: 'Import Jira issues and keep them mapped to your personal task workflow.'
+        },
+        {
+            icon: 'bell',
+            title: 'Notifications & Reminders',
+            description: 'Email and push reminders, plus an inbox for what changed — including MCP actions.'
+        },
+        {
+            icon: 'device',
+            title: 'Installable Everywhere',
+            description: 'Install ZenTask as an app on desktop and mobile, with push notifications built in.'
         }
     ];
 
@@ -203,22 +312,22 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                 <div className="max-w-7xl mx-auto">
                     <div className="text-center max-w-4xl mx-auto">
                         {/* New Feature Badge */}
-                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 rounded-full mb-6 animate-pulse">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 rounded-full mb-6">
                             <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="currentColor" viewBox="0 0 20 20">
                                 <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                             </svg>
-                            <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">Now with Claude AI Integration</span>
+                            <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">Now with an AI planner and MCP integrations</span>
                         </div>
                         
                         <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 dark:text-white leading-tight mb-6">
                             Master Your Day,{' '}
-                            <span className="bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
+                            <span className="bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 dark:from-purple-400 dark:via-indigo-300 dark:to-purple-400 bg-clip-text text-transparent">
                                 Own Your Productivity
                             </span>
                         </h1>
                         <p className="text-lg sm:text-xl text-slate-600 dark:text-slate-300 mb-8 max-w-2xl mx-auto">
-                            The beautifully simple task manager with AI-powered planning, Claude integration,
-                            and insights that keep you motivated. Now you can manage tasks by just talking to Claude.
+                            The beautifully simple task manager with an AI planner, MCP integrations for Claude and Cursor,
+                            and progress that keeps you motivated.
                         </p>
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                             <button
@@ -284,8 +393,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                                 key={index}
                                 className="group p-6 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-purple-400 dark:hover:border-purple-500 hover:shadow-xl transition-all"
                             >
-                                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
-                                    {feature.icon}
+                                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 flex items-center justify-center text-purple-600 dark:text-purple-300 mb-4 group-hover:scale-110 transition-transform">
+                                    <FeatureIcon name={feature.icon} />
                                 </div>
                                 <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
                                     {feature.title}
@@ -309,17 +418,17 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                                 <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="currentColor" viewBox="0 0 20 20">
                                     <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                                 </svg>
-                                <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">New Feature</span>
+                                <span className="text-sm font-semibold text-purple-700 dark:text-purple-300">AI Integrations</span>
                             </div>
                             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white">
                                 Talk to Your Tasks with{' '}
-                                <span className="bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
-                                    Claude AI
+                                <span className="bg-gradient-to-r from-purple-600 to-indigo-600 dark:from-purple-400 dark:to-indigo-300 bg-clip-text text-transparent">
+                                    Claude &amp; MCP
                                 </span>
                             </h2>
                             <p className="text-lg text-slate-600 dark:text-slate-400 leading-relaxed">
-                                Connect ZenTask with Claude to manage your tasks using natural conversation. 
-                                No technical setup required—just connect once and start chatting.
+                                Connect ZenTask to Claude Desktop, Cursor or any MCP client. Ask in natural
+                                language and the connection is OAuth-secured, scoped and revocable from Settings.
                             </p>
 
                             {/* Benefits */}
@@ -344,9 +453,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                                         </svg>
                                     </div>
                                     <div>
-                                        <h4 className="font-bold text-slate-900 dark:text-white mb-1">Hands-Free Management</h4>
+                                        <h4 className="font-bold text-slate-900 dark:text-white mb-1">Works with Your Clients</h4>
                                         <p className="text-slate-600 dark:text-slate-400">
-                                            Create, update, and complete tasks without opening the app
+                                            Claude Desktop, Cursor and any MCP client — 36 tools across tasks, lists, categories, Summit and circles
                                         </p>
                                     </div>
                                 </div>
@@ -357,9 +466,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                                         </svg>
                                     </div>
                                     <div>
-                                        <h4 className="font-bold text-slate-900 dark:text-white mb-1">Secure & Private</h4>
+                                        <h4 className="font-bold text-slate-900 dark:text-white mb-1">Secure by Default</h4>
                                         <p className="text-slate-600 dark:text-slate-400">
-                                            Your tasks stay yours. Claude only accesses what you authorize
+                                            OAuth consent, scoped tokens and one-click revocation from Settings
                                         </p>
                                     </div>
                                 </div>
@@ -430,8 +539,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                             </div>
 
                             {/* Decorative Elements */}
-                            <div className="absolute -top-8 -right-8 w-32 h-32 bg-purple-200 dark:bg-purple-900/30 rounded-full blur-3xl -z-10"></div>
-                            <div className="absolute -bottom-8 -left-8 w-32 h-32 bg-indigo-200 dark:bg-indigo-900/30 rounded-full blur-3xl -z-10"></div>
+                            <div className="absolute -top-8 -right-2 w-32 h-32 bg-purple-200 dark:bg-purple-900/30 rounded-full blur-3xl -z-10"></div>
+                            <div className="absolute -bottom-8 -left-2 w-32 h-32 bg-indigo-200 dark:bg-indigo-900/30 rounded-full blur-3xl -z-10"></div>
                         </div>
                     </div>
 
@@ -454,18 +563,18 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                                 <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white text-xl font-bold shadow-lg">
                                     2
                                 </div>
-                                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Copy Your Link</h4>
+                                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Open Developer &amp; MCP</h4>
                                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                                    Get your unique connection link from Settings
+                                    Find your MCP connection URL in Settings → Developer &amp; MCP
                                 </p>
                             </div>
                             <div className="text-center">
                                 <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white text-xl font-bold shadow-lg">
                                     3
                                 </div>
-                                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Add to Claude</h4>
+                                <h4 className="font-bold text-slate-900 dark:text-white mb-2">Add to Your AI Client</h4>
                                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                                    Paste the link in Claude.ai and authorize
+                                    Paste it into Claude's Connectors or any MCP client, then authorize
                                 </p>
                             </div>
                         </div>
@@ -491,6 +600,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                             <button
                                 key={index}
                                 onClick={() => setActiveScreenshot(index)}
+                                aria-pressed={activeScreenshot === index}
                                 className={`px-4 py-2 rounded-xl font-medium text-sm transition-all ${activeScreenshot === index
                                     ? 'bg-purple-500 text-white shadow-lg'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -610,7 +720,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onGetStarted, isSignedIn, onG
                             Ready to Transform Your Productivity?
                         </h2>
                         <p className="text-purple-100 text-lg mb-8 max-w-xl mx-auto">
-                            Join thousands of users who've taken control of their tasks. Start today.
+                            Turn your goals into a plan, keep your streak alive and finish the day clear-headed. Free to start.
                         </p>
                         <button
                             onClick={onGetStarted}
