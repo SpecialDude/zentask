@@ -8,6 +8,7 @@ interface SettingsProps {
     tasks: Task[];
     userEmail: string;
     userName: string;
+    timeZone?: string;
     onNameUpdate: (name: string) => void;
     categories: TaskCategory[];
     onAddCategory: (name: string, color: string, description?: string) => Promise<any>;
@@ -40,7 +41,7 @@ const SECTIONS: SectionMeta[] = [
     {
         id: 'account',
         label: 'Account',
-        hint: 'Name, email, and password',
+        hint: 'Name, email, timezone and password',
         icon: sectionIcon(<path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />),
     },
     {
@@ -88,7 +89,7 @@ const SECTIONS: SectionMeta[] = [
 ];
 
 const Settings: React.FC<SettingsProps> = ({
-    tasks, userEmail, userName, onNameUpdate,
+    tasks, userEmail, userName, timeZone, onNameUpdate,
     categories, onAddCategory, onUpdateCategory, onRemoveCategory, initialSection = 'account',
     onOpenCircle, onCirclesChanged, initialJoinCode, initialInviteToken, onDeepLinkHandled
 }) => {
@@ -218,7 +219,7 @@ const Settings: React.FC<SettingsProps> = ({
 
                             <WeeklyRecapCard />
 
-                            <AccountSection userEmail={userEmail} userName={userName} onNameUpdate={onNameUpdate} />
+                            <AccountSection userEmail={userEmail} userName={userName} timeZone={timeZone} onNameUpdate={onNameUpdate} />
                         </div>
                     )}
 

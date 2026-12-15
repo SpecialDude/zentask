@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Task, TaskCategory } from '../types';
-import { scrollInputIntoView } from '../utils';
+import { Task, TaskCategory, Project } from '../types';
+import { formatDateLabel, formatDateShort, formatDateTimeShort, scrollInputIntoView } from '../utils';
 import VoiceRecorder from './VoiceRecorder';
 import {
   AIApplyResult,
@@ -23,7 +23,9 @@ interface AIModalProps {
   categories: TaskCategory[];
   initialMode?: InputMode;
   date: string;
+  timeZone?: string;
   tasks: Task[];
+  projects: Project[];
 }
 
 type InputMode = 'text' | 'voice';
@@ -31,7 +33,8 @@ type InputMode = 'text' | 'voice';
 const MAX_COMPOSER_HEIGHT = 200;
 const DRAFT_SAVE_DELAY_MS = 200;
 
-const draftStorageKey = (date: string) => `zentask.ai.draft.${date}`;
+const THREAD_STORAGE_KEY = 'zentask.ai.thread';
+const DRAFT_STORAGE_KEY = 'zentask.ai.draft';
 
 const readStoredDraft = (key: string): string => {
   try {
@@ -83,8 +86,10 @@ const priorityClasses: Record<string, string> = {
 
 // Only fields the operations contract can change, in the order they matter.
 const changeLabels: Record<string, string> = {
+  date: 'Date',
   title: 'Title',
   description: 'Description',
+  project: 'Project',
   startTime: 'Start',
   duration: 'Duration',
   priority: 'Priority',
@@ -94,14 +99,9 @@ const changeLabels: Record<string, string> = {
   recurrenceEndDate: 'Repeat ends',
 };
 
-const dateLabel = (value: string) =>
-  new Date(`${value}T00:00:00`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-
 const formatValue = (field: string, value: unknown, categories: TaskCategory[]): string => {
+  if (field === 'date' && typeof value === 'string' && value) return formatDateLabel(value);
+  if (field === 'recurrenceEndDate' && typeof value === 'string' && value) return formatDateLabel(value);
   if (value === null || value === undefined || value === '') return '—';
   if (field === 'categoryId') return categories.find((c) => c.id === value)?.name ?? 'Unknown';
   if (field === 'duration') return `${value} min`;
@@ -142,9 +142,11 @@ const AIModal: React.FC<AIModalProps> = ({
   categories,
   initialMode = 'text',
   date,
+  timeZone,
   tasks,
+  projects,
 }) => {
-  const [input, setInput] = useState(() => readStoredDraft(draftStorageKey(date)));
+  const [input, setInput] = useState(() => readStoredDraft(DRAFT_STORAGE_KEY));
   const [inputMode, setInputMode] = useState<InputMode>(initialMode);
   const [conversations, setConversations] = useState<AIConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -161,8 +163,8 @@ const AIModal: React.FC<AIModalProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = useRef(input);
 
-  const storageKey = `zentask.ai.thread.${date}`;
-  const draftKey = draftStorageKey(date);
+  const storageKey = THREAD_STORAGE_KEY;
+  const draftKey = DRAFT_STORAGE_KEY;
 
   // Grow with the text up to MAX_COMPOSER_HEIGHT, then scroll inside the box.
   const resizeComposer = useCallback(() => {
@@ -209,11 +211,11 @@ const AIModal: React.FC<AIModalProps> = ({
 
   const refreshList = useCallback(async () => {
     try {
-      setConversations(await listConversations(date));
+      setConversations(await listConversations());
     } catch {
       // A stale list is harmless; the thread pane still works.
     }
-  }, [date]);
+  }, []);
 
   const openThread = useCallback(
     async (id: string) => {
@@ -239,7 +241,7 @@ const AIModal: React.FC<AIModalProps> = ({
     setLoadingThread(true);
     (async () => {
       try {
-        const list = await listConversations(date);
+        const list = await listConversations();
         if (cancelled) return;
         setConversations(list);
         const stored = localStorage.getItem(storageKey);
@@ -268,7 +270,7 @@ const AIModal: React.FC<AIModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [date, storageKey]);
+  }, [storageKey]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -294,7 +296,7 @@ const AIModal: React.FC<AIModalProps> = ({
         setConversations((prev) => [created, ...prev]);
         remember(id);
       }
-      const turn = await sendTurn({ input: text, date, conversationId: id });
+      const turn = await sendTurn({ input: text, date, timezone: timeZone, conversationId: id });
 
       const userMessage: AIMessage = {
         id: `local-${turn.turnId}`,
@@ -442,6 +444,8 @@ const AIModal: React.FC<AIModalProps> = ({
   };
 
   const taskTitle = (id: string) => tasks.find((t) => t.id === id)?.title ?? `Task ${id.slice(0, 8)}`;
+  const projectName = (id: string | null | undefined) =>
+    id ? projects.find((p) => p.id === id)?.name : undefined;
 
   const renderCreate = (draft: AITaskDraft, depth = 0) => (
     <div
@@ -453,6 +457,14 @@ const AIModal: React.FC<AIModalProps> = ({
       <div className="flex items-center gap-2 flex-wrap">
         <Glyph name="addTask" className="h-4 w-4 text-emerald-600" />
         <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">{draft.title}</span>
+        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+          {formatDateLabel(draft.date || date)}
+        </span>
+        {draft.project && (
+          <span className="text-[10px] px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300">
+            Project: {draft.project}
+          </span>
+        )}
         {draft.priority && (
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${priorityClasses[draft.priority] || 'bg-slate-100 text-slate-600'}`}>
             {draft.priority}
@@ -488,12 +500,24 @@ const AIModal: React.FC<AIModalProps> = ({
         <div className="flex items-center gap-2 flex-wrap">
           <Glyph name="edit" className="h-4 w-4 text-amber-600" />
           <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">{taskTitle(taskId)}</span>
+          {task && (
+            <span className="text-[10px] text-slate-500">{formatDateLabel(task.date)}</span>
+          )}
+          {task?.projectId && projectName(task.projectId) && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300">
+              Project: {projectName(task.projectId)}
+            </span>
+          )}
         </div>
         <div className="mt-2 space-y-1">
           {Object.entries(changes)
             .sort(([a], [b]) => Object.keys(changeLabels).indexOf(a) - Object.keys(changeLabels).indexOf(b))
             .map(([field, next]) => {
-            const previous = task ? (task as unknown as Record<string, unknown>)[field] : undefined;
+            const previous = task
+              ? field === 'project'
+                ? projectName(task.projectId)
+                : (task as unknown as Record<string, unknown>)[field]
+              : undefined;
             return (
               <div key={field} className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-1">
                 <span className="font-medium">{changeLabels[field] ?? field}:</span>
@@ -557,7 +581,7 @@ const AIModal: React.FC<AIModalProps> = ({
               <div className="min-w-0">
                 <h2 className="text-lg font-bold truncate">AI Assistant</h2>
                 <p className="text-xs text-slate-500 truncate">
-                  Planning {dateLabel(date)} · asks, edits and clears tasks in this thread
+                  Multi-day planning · new tasks default to {formatDateShort(date)}
                 </p>
               </div>
             </div>
@@ -612,7 +636,7 @@ const AIModal: React.FC<AIModalProps> = ({
                   {conversations.length === 0 && <option value="">No conversations yet</option>}
                   {conversations.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.title || 'Untitled plan'} · {new Date(c.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {c.title || 'Untitled plan'} · {formatDateTimeShort(c.updatedAt, timeZone)}
                     </option>
                   ))}
                 </select>
@@ -662,9 +686,9 @@ const AIModal: React.FC<AIModalProps> = ({
               <div className="w-12 h-12 mx-auto bg-purple-100 dark:bg-purple-900/30 rounded-2xl flex items-center justify-center text-purple-600">
                 <Glyph name="chat" className="h-6 w-6" />
               </div>
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Describe your day</p>
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">Plan any date</p>
               <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                The assistant knows the tasks already on this day and can add, move, edit or clear them. Keep talking in the same thread to refine the plan.
+                Ask for work on any day, week or month ahead. The assistant looks up tasks across your account, then proposes new tasks, reschedules, edits or clears them. Keep talking in the same thread to refine the plan.
               </p>
             </div>
           ) : (
@@ -832,7 +856,7 @@ const AIModal: React.FC<AIModalProps> = ({
                     ? 'Apply or dismiss the proposal above to continue…'
                     : inputMode === 'voice'
                       ? 'Your voice transcript will appear here…'
-                      : 'e.g. Move the gym to 7am, add a 30 minute review, and drop the old call'
+                      : 'e.g. Plan my app launch over the next 6 weeks, move the gym to 7am tomorrow, or clear Friday'
               }
               rows={1}
               value={input}

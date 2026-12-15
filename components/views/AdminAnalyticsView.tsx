@@ -4,6 +4,7 @@ import { getAppAnalytics, getAppAnalyticsTimeseries, getChurnMetrics } from '../
 import { AdminAnalyticsData, AdminAnalyticsTimeSeriesData, ChurnAnalyticsData } from '../../types';
 import { AccessDenied, StatCard } from '../admin';
 import LoadingSpinner from '../LoadingSpinner';
+import { parseDateOnly } from '../../utils';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
     PieChart, Pie, Cell, LineChart, Line
@@ -80,7 +81,7 @@ const AdminAnalyticsView: React.FC = () => {
 
     // Format timeseries dates for better display
     const formattedTimeseries = timeseries?.map(item => {
-        const dateObj = new Date(item.date);
+        const dateObj = parseDateOnly(item.date);
         return {
             ...item,
             displayDate: `${dateObj.getMonth() + 1}/${dateObj.getDate()}`

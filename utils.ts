@@ -1,9 +1,124 @@
 
 import React from 'react';
+import { getSession } from './services/authClient';
 
 export const generateId = () => Math.random().toString(36).substr(2, 9);
 
-export const getTodayStr = () => new Date().toISOString().split('T')[0];
+export const getBrowserTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
+
+// The timezone chosen in Settings → Account, falling back to the device zone.
+export const getUserTimeZone = (): string => {
+  const stored = getSession()?.user.user_metadata?.timezone;
+  return typeof stored === 'string' && stored ? stored : getBrowserTimeZone();
+};
+
+export const getDateStrInTimeZone = (date: Date, timeZone?: string): string => {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || getUserTimeZone(),
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const year = parts.find((part) => part.type === 'year')?.value;
+    const month = parts.find((part) => part.type === 'month')?.value;
+    const day = parts.find((part) => part.type === 'day')?.value;
+    if (year && month && day) return `${year}-${month}-${day}`;
+  } catch {
+    // Fall through to the device-local date for an unknown zone.
+  }
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const getTodayStr = (timeZone?: string) =>
+  getDateStrInTimeZone(new Date(), timeZone || getUserTimeZone());
+
+// Floating calendar dates (YYYY-MM-DD) are parsed at local midnight so a date
+// never shifts to the previous day when rendered.
+export const parseDateOnly = (value: string): Date => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return new Date(value);
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+};
+
+export const toDateStr = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const addDaysToDateStr = (dateStr: string, offset: number): string => {
+  const date = parseDateOnly(dateStr);
+  date.setDate(date.getDate() + offset);
+  return toDateStr(date);
+};
+
+export const formatDateShort = (value?: string | null): string => {
+  if (!value) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  return parseDateOnly(value).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
+export const formatDateLabel = (value?: string | null): string => {
+  if (!value) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  return parseDateOnly(value).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+};
+
+// Instants (UTC timestamps) rendered in the account's timezone.
+export const formatDateTime = (value: number | string, timeZone?: string): string => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || getUserTimeZone(),
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+};
+
+export const formatDateTimeShort = (value: number | string, timeZone?: string): string => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || getUserTimeZone(),
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+};
 
 export const formatDuration = (minutes: number) => {
   if (!minutes) return '';

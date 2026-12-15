@@ -20,7 +20,13 @@ export enum RecurrencePattern {
   WEEKDAYS = 'WEEKDAYS'
 }
 
-export type ViewType = 'LIST' | 'KANBAN' | 'DASHBOARD' | 'SETTINGS' | 'LISTS' | 'ADMIN_FEEDBACK' | 'ADMIN_ANALYTICS' | 'INTEGRATIONS' | 'SUMMIT' | 'CIRCLES';
+export enum ProjectStatus {
+  ACTIVE = 'ACTIVE',
+  PAUSED = 'PAUSED',
+  COMPLETED = 'COMPLETED'
+}
+
+export type ViewType = 'LIST' | 'KANBAN' | 'DASHBOARD' | 'SETTINGS' | 'LISTS' | 'PROJECTS' | 'ADMIN_FEEDBACK' | 'ADMIN_ANALYTICS' | 'INTEGRATIONS' | 'SUMMIT' | 'CIRCLES';
 
 export interface AdminAnalyticsData {
   total_users: number;
@@ -229,11 +235,38 @@ export interface TaskCategory {
   createdAt: number;
 }
 
+export interface ProjectMilestone {
+  id: string;
+  projectId: string;
+  title: string;
+  dueDate: string | null;
+  completed: boolean;
+  createdAt: number;
+}
+
+export interface Project {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string | null;
+  color: string;
+  status: ProjectStatus;
+  startDate: string | null;
+  targetDate: string | null;
+  createdAt: number;
+  updatedAt: number;
+  taskCount: number;
+  completedTaskCount: number;
+  progress: number;
+  milestones: ProjectMilestone[];
+}
+
 export interface Task {
   id: string;
   user_id: string;
   parentId: string | null;
   categoryId?: string | null;
+  projectId?: string | null;
   title: string;
   description: string;
   status: TaskStatus;

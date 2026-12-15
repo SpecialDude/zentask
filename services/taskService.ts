@@ -7,7 +7,7 @@
 import { request, requestAll, toServiceError as toError } from './apiClient';
 import type { ServiceError } from './apiClient';
 import { Task, TaskStatus, RecurrencePattern } from '../types';
-import { generateId } from '../utils';
+import { generateId, parseDateOnly, toDateStr } from '../utils';
 
 const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 
@@ -20,6 +20,7 @@ const OPTIONAL_NON_TEXT = [
     'carriedOverTo',
     'carriedOverFrom',
     'priority',
+    'projectId',
 ] as const;
 
 const forWire = <T extends Partial<Task>>(payload: T): T => {
@@ -282,8 +283,8 @@ export const generateRecurringInstances = (baseTask: Task, allTasks: Task[] = []
     const baseSubtree = getSubtree(baseTask.id);
 
     const instances: Task[] = [];
-    const startDate = new Date(baseTask.date);
-    const endDate = baseTask.recurrenceEndDate ? new Date(baseTask.recurrenceEndDate) : new Date(startDate);
+    const startDate = parseDateOnly(baseTask.date);
+    const endDate = baseTask.recurrenceEndDate ? parseDateOnly(baseTask.recurrenceEndDate) : new Date(startDate);
     if (!baseTask.recurrenceEndDate) endDate.setMonth(endDate.getMonth() + 3); // Default 3 months
 
     let currentDate = new Date(startDate);
@@ -302,7 +303,7 @@ export const generateRecurringInstances = (baseTask: Task, allTasks: Task[] = []
         }
 
         if (shouldAdd) {
-            const dateStr = currentDate.toISOString().split('T')[0];
+            const dateStr = toDateStr(currentDate);
             const newRootId = generateId();
 
             // Clone the root task for this date

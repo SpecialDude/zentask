@@ -1,6 +1,6 @@
 import React from 'react';
-import { Task, TaskStatus, TaskPriority, RecurrencePattern, TaskCategory } from '../../types';
-import { formatDuration } from '../../utils';
+import { Task, TaskStatus, TaskPriority, RecurrencePattern, TaskCategory, Project } from '../../types';
+import { formatDateLabel, formatDateTime, formatDuration, parseDateOnly } from '../../utils';
 
 interface TaskDetailModalProps {
     task: Task;
@@ -8,9 +8,10 @@ interface TaskDetailModalProps {
     onClose: () => void;
     onEdit: () => void;
     categories: TaskCategory[];
+    projects?: Project[];
 }
 
-const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClose, onEdit, categories }) => {
+const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClose, onEdit, categories, projects }) => {
     const priorityConfig: Record<TaskPriority, { label: string; color: string; bg: string }> = {
         [TaskPriority.LOW]: { label: 'Low', color: 'text-slate-600', bg: 'bg-slate-100 dark:bg-slate-800' },
         [TaskPriority.MEDIUM]: { label: 'Medium', color: 'text-blue-600', bg: 'bg-blue-100 dark:bg-blue-900/30' },
@@ -39,6 +40,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
     const parentTask = task.parentId ? allTasks.find(t => t.id === task.parentId) : null;
     const subtasks = allTasks.filter(t => t.parentId === task.id && t.date === task.date);
     const category = task.categoryId ? categories.find(c => c.id === task.categoryId) : null;
+    const project = task.projectId && projects ? projects.find(p => p.id === task.projectId) : null;
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -62,6 +64,12 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
                                     style={{ color: category.color, backgroundColor: `${category.color}15` }}
                                 >
                                     {category.name}
+                                </span>
+                            )}
+                            {project && (
+                                <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: project.color }} />
+                                    Project: {project.name}
                                 </span>
                             )}
                             {task.isRecurring && task.recurrencePattern && (
@@ -142,7 +150,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
                             <div className="space-y-1">
                                 <span className="text-xs font-bold uppercase tracking-widest text-slate-400">Date</span>
                                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                                    {new Date(task.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                                    {parseDateOnly(task.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                                 </p>
                             </div>
                         )}
@@ -169,7 +177,7 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
                                     <span>Pattern: <strong>{recurrenceLabels[task.recurrencePattern]}</strong></span>
                                 )}
                                 {task.recurrenceEndDate && (
-                                    <span>Until: <strong>{new Date(task.recurrenceEndDate).toLocaleDateString()}</strong></span>
+                                    <span>Until: <strong>{formatDateLabel(task.recurrenceEndDate)}</strong></span>
                                 )}
                             </div>
                         </div>
@@ -181,10 +189,10 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
                             <span className="text-xs font-bold uppercase tracking-widest text-blue-600">Carry Over</span>
                             <div className="space-y-1 text-sm text-slate-700 dark:text-slate-300">
                                 {task.carriedOverFrom && (
-                                    <p>Carried from: <strong>{new Date(task.carriedOverFrom).toLocaleDateString()}</strong></p>
+                                    <p>Carried from: <strong>{formatDateLabel(task.carriedOverFrom)}</strong></p>
                                 )}
                                 {task.carriedOverTo && (
-                                    <p>Carried to: <strong>{new Date(task.carriedOverTo).toLocaleDateString()}</strong></p>
+                                    <p>Carried to: <strong>{formatDateLabel(task.carriedOverTo)}</strong></p>
                                 )}
                                 {task.carryOverReason && (
                                     <p className="italic text-slate-500">"{task.carryOverReason}"</p>
@@ -216,8 +224,8 @@ const TaskDetailModal: React.FC<TaskDetailModalProps> = ({ task, allTasks, onClo
 
                     {/* Timestamps */}
                     <div className="text-[10px] text-slate-400 space-y-1 pt-4 border-t border-slate-100 dark:border-slate-800">
-                        <p>Created: {new Date(task.createdAt).toLocaleString()}</p>
-                        <p>Updated: {new Date(task.updatedAt).toLocaleString()}</p>
+                        <p>Created: {formatDateTime(task.createdAt)}</p>
+                        <p>Updated: {formatDateTime(task.updatedAt)}</p>
                     </div>
                 </div>
 

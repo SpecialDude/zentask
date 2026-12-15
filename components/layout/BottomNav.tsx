@@ -50,6 +50,15 @@ const TABS: Tab[] = [
       </svg>
     ),
   },
+  {
+    id: 'PROJECTS',
+    label: 'Projects',
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+        <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+      </svg>
+    ),
+  },
 ];
 
 const CIRCLES_TAB: Tab = {
@@ -64,9 +73,10 @@ const CIRCLES_TAB: Tab = {
 
 const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType, hasCircles }) => {
   const tabs = hasCircles ? [...TABS, CIRCLES_TAB] : TABS;
+  const columnCount = hasCircles ? tabs.length : tabCountClass(tabs.length);
   return (
   <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
-    <nav aria-label="Primary" className={`grid ${hasCircles ? 'grid-cols-5' : 'grid-cols-4'}`}>
+    <nav aria-label="Primary" className={`grid ${columnCount}`}>
       {tabs.map(tab => {
         const isActive = viewType === tab.id;
         return (
@@ -81,7 +91,7 @@ const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType, hasCircles
             }`}
           >
             <span
-              className={`px-4 py-1 rounded-full transition-colors ${
+              className={`${tabs.length > 5 ? 'px-2' : 'px-4'} py-1 rounded-full transition-colors ${
                 isActive ? 'bg-primary/10' : ''
               }`}
             >
@@ -95,5 +105,9 @@ const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType, hasCircles
   </div>
   );
 };
+
+function tabCountClass(count: number): string {
+  return count === 5 ? 'grid-cols-5' : count === 6 ? 'grid-cols-6' : 'grid-cols-4';
+}
 
 export default BottomNav;

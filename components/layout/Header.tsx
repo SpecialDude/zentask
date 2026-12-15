@@ -3,6 +3,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { signOut } from '../../services/authClient';
 import { Task } from '../../types';
 import { getCurrentStreak } from '../../utils/productivityUtils';
+import { addDaysToDateStr, formatDateShort, getTodayStr } from '../../utils';
 import { useUserStats } from '../../hooks/useUserStats';
 import DatePicker from '../DatePicker';
 import InboxBell from './InboxBell';
@@ -10,6 +11,7 @@ import InboxBell from './InboxBell';
 interface HeaderProps {
   selectedDate: string;
   setSelectedDate: (d: string) => void;
+  timeZone?: string;
   onAddTask: () => void;
   onOpenSidebar: () => void;
   onOpenAI: () => void;
@@ -20,27 +22,17 @@ interface HeaderProps {
   tasks?: Task[];
 }
 
-const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTask, onOpenSidebar, onOpenAI, onOpenVoice, onOpenCircles, userEmail, userName, tasks }) => {
+const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, timeZone, onAddTask, onOpenSidebar, onOpenAI, onOpenVoice, onOpenCircles, userEmail, userName, tasks }) => {
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
-  const dateObj = new Date(selectedDate);
-  const formattedDate = dateObj.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric'
-  });
+  const formattedDate = formatDateShort(selectedDate);
 
-  const today = useMemo(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  }, []);
+  const today = useMemo(() => getTodayStr(timeZone), [timeZone]);
 
   const isToday = selectedDate === today;
 
   const changeDay = (offset: number) => {
-    const next = new Date(selectedDate);
-    next.setDate(next.getDate() + offset);
-    setSelectedDate(next.toISOString().split('T')[0]);
+    setSelectedDate(addDaysToDateStr(selectedDate, offset));
   };
 
   const handleLogout = async () => {
@@ -50,12 +42,23 @@ const Header: React.FC<HeaderProps> = ({ selectedDate, setSelectedDate, onAddTas
   const displayName = userName || userEmail;
 
   const greeting = useMemo(() => {
-    const h = new Date().getHours();
+    let h = new Date().getHours();
+    try {
+      const formatted = new Intl.DateTimeFormat('en-US', {
+        timeZone: timeZone,
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(new Date());
+      const parsed = parseInt(formatted, 10);
+      if (!Number.isNaN(parsed)) h = parsed;
+    } catch {
+      // Keep the device-local hour for an unknown zone.
+    }
     if (h < 5) return 'Burning the midnight oil';
     if (h < 12) return 'Good morning';
     if (h < 18) return 'Good afternoon';
     return 'Good evening';
-  }, []);
+  }, [timeZone]);
 
   const firstName = useMemo(() => {
     const base = displayName ? displayName.split('@')[0].split(/[.\s_-]/)[0] : '';

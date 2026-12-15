@@ -5,6 +5,7 @@
 
 import { Task, TaskStatus, TaskPriority } from '../types';
 import { analyzeCarryOverPatterns, ProductivityInsight } from './insightsService';
+import { parseDateOnly } from '../utils';
 
 export interface WeeklyStats {
     totalTasks: number;
@@ -240,8 +241,8 @@ export const getWeeklySummary = (stats: WeeklyStats): string => {
  * Gets a readable week label (e.g., "Dec 23 - Dec 29")
  */
 export const getWeekLabel = (startDate: string, endDate: string): string => {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = parseDateOnly(startDate);
+    const end = parseDateOnly(endDate);
 
     const startMonth = start.toLocaleDateString('en-US', { month: 'short' });
     const endMonth = end.toLocaleDateString('en-US', { month: 'short' });

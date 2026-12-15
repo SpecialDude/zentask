@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Task } from '../../types';
+import { getTodayStr } from '../../utils';
 
 interface DataExportSectionProps {
   tasks: Task[];
@@ -15,7 +16,7 @@ const DataExportSection: React.FC<DataExportSectionProps> = ({ tasks }) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `zentask-export-${new Date().toISOString().split('T')[0]}.${extension}`;
+      a.download = `zentask-export-${getTodayStr()}.${extension}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

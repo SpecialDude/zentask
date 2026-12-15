@@ -4,6 +4,7 @@ import { generateWeeklyReview, getWeeklySummary, getWeekLabel, formatLocalDate }
 import { completeWeeklyReview, fetchWeeklyReviewStatus } from '../services/engagementService';
 import { toServiceError } from '../services/apiClient';
 import { isDayFullyCleared } from '../utils/confetti';
+import { parseDateOnly } from '../utils';
 
 interface WeeklyReviewModalProps {
     isOpen: boolean;
@@ -176,7 +177,7 @@ const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({
                     </p>
                 )}
                 <p className="text-xs text-slate-400 mt-1">
-                    {new Date(task.carriedOverFrom || task.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    {parseDateOnly(task.carriedOverFrom || task.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     {task.carriedOverTo && ` → ${new Date(task.carriedOverTo).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
                 </p>
             </div>

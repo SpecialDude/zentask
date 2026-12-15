@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Task, TaskStatus, TaskPriority, TaskCategory } from '../../types';
+import { Task, TaskStatus, TaskPriority, TaskCategory, Project } from '../../types';
 import ProductivityInsights from '../ProductivityInsights';
 import WeeklyReviewModal from '../WeeklyReviewModal';
 import TimeBlockingSuggestion from '../TimeBlockingSuggestion';
 import { analyzeCarryOverPatterns } from '../../services/insightsService';
 import { getCrown } from '../../services/competitionService';
+import { addDaysToDateStr, getTodayStr, parseDateOnly, toDateStr } from '../../utils';
 
 interface DashboardProps {
     tasks: Task[];
@@ -14,11 +15,12 @@ interface DashboardProps {
     onGoToDate: (date: string) => void;
     onExtendSeries?: (task: Task) => void;
     categories: TaskCategory[];
+    projects?: Project[];
 }
 
 type TimelineScale = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 
-const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTaskClick, onGoToDate, onExtendSeries, categories }) => {
+const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTaskClick, onGoToDate, onExtendSeries, categories, projects }) => {
     const [timelineScale, setTimelineScale] = React.useState<TimelineScale>('DAY');
     const [isWeeklyReviewOpen, setIsWeeklyReviewOpen] = React.useState(false);
     const [dismissedSuggestions, setDismissedSuggestions] = React.useState<Set<string>>(new Set());
@@ -39,7 +41,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
     );
 
     const stats = useMemo(() => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = getTodayStr();
 
         // 1. Current Session Statistics (Based on selectedDate)
         const selectedDateTasks = tasks.filter(t => t.date === selectedDate && !t.parentId);
@@ -55,11 +57,8 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
         // Streak
         const sortedDates = [...new Set(tasks.filter(t => t.status === TaskStatus.COMPLETED).map(t => t.date))].sort().reverse();
         let streak = 0;
-        const todayObj = new Date(today);
         for (let i = 0; i < sortedDates.length; i++) {
-            const expected = new Date(todayObj);
-            expected.setDate(expected.getDate() - i);
-            if (sortedDates[i] === expected.toISOString().split('T')[0]) streak++;
+            if (sortedDates[i] === addDaysToDateStr(today, -i)) streak++;
             else break;
         }
 
@@ -68,12 +67,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
             .sort((a, b) => (a.startTime || '99:99').localeCompare(b.startTime || '99:99'));
 
         // 3. Upcoming Tasks (Next 7 days, excluding today)
-        const next7Days = [];
-        for (let i = 1; i <= 7; i++) {
-            const d = new Date(todayObj);
-            d.setDate(d.getDate() + i);
-            next7Days.push(d.toISOString().split('T')[0]);
-        }
+        const next7Days = Array.from({ length: 7 }, (_, i) => addDaysToDateStr(today, i + 1));
         const upcoming = tasks.filter(t => next7Days.includes(t.date) && !t.parentId && t.status !== TaskStatus.COMPLETED)
             .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -104,7 +98,8 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
                 st.date > latest ? st.date : latest, ''
             );
 
-            const lastDateObj = new Date(lastDate);
+            const lastDateObj = parseDateOnly(lastDate);
+            const todayObj = parseDateOnly(today);
             const diffTime = lastDateObj.getTime() - todayObj.getTime();
             const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
@@ -133,8 +128,8 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
     // Copy that matches where the day actually stands instead of a fixed
     // "you've tackled N tasks" line that reads oddly at zero.
     const highlight = useMemo(() => {
-        const isToday = selectedDate === new Date().toISOString().split('T')[0];
-        const dayLabel = new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
+        const isToday = selectedDate === getTodayStr();
+        const dayLabel = parseDateOnly(selectedDate).toLocaleDateString('en-US', {
             month: 'long',
             day: 'numeric',
         });
@@ -168,7 +163,8 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
     // Timeline Data Aggregation
     const timelineData = useMemo(() => {
         const data: { label: string, tasksCompleted: number, completionRate: number, totalTasks: number }[] = [];
-        const now = new Date();
+        const todayStr = getTodayStr();
+        const todayDate = parseDateOnly(todayStr);
 
         const aggregatePeriod = (dateFilter: (task: Task) => boolean, label: string) => {
             const periodTasks = tasks.filter(t => dateFilter(t) && !t.parentId);
@@ -184,35 +180,32 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
 
         if (timelineScale === 'DAY') {
             for (let i = 13; i >= 0; i--) {
-                const d = new Date(now);
-                d.setDate(d.getDate() - i);
-                const ds = d.toISOString().split('T')[0];
-                aggregatePeriod(t => t.date === ds, d.toLocaleDateString('en-US', { weekday: 'short' }));
+                const ds = addDaysToDateStr(todayStr, -i);
+                aggregatePeriod(t => t.date === ds, parseDateOnly(ds).toLocaleDateString('en-US', { weekday: 'short' }));
             }
         } else if (timelineScale === 'WEEK') {
             for (let i = 7; i >= 0; i--) {
-                const d = new Date(now);
-                d.setDate(d.getDate() - i * 7);
+                const d = parseDateOnly(addDaysToDateStr(todayStr, -i * 7));
                 const start = new Date(d); start.setDate(d.getDate() - d.getDay());
                 const end = new Date(start); end.setDate(start.getDate() + 6);
-                const ss = start.toISOString().split('T')[0];
-                const es = end.toISOString().split('T')[0];
+                const ss = toDateStr(start);
+                const es = toDateStr(end);
                 aggregatePeriod(t => t.date >= ss && t.date <= es, `${start.getMonth() + 1}/${start.getDate()}`);
             }
         } else if (timelineScale === 'MONTH') {
             for (let i = 5; i >= 0; i--) {
-                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                const d = new Date(todayDate.getFullYear(), todayDate.getMonth() - i, 1);
                 const month = d.getMonth();
                 const year = d.getFullYear();
                 aggregatePeriod(t => {
-                    const td = new Date(t.date);
+                    const td = parseDateOnly(t.date);
                     return td.getMonth() === month && td.getFullYear() === year;
                 }, d.toLocaleDateString('en-US', { month: 'short' }));
             }
         } else if (timelineScale === 'YEAR') {
             for (let i = 4; i >= 0; i--) {
-                const year = now.getFullYear() - i;
-                aggregatePeriod(t => new Date(t.date).getFullYear() === year, `${year}`);
+                const year = todayDate.getFullYear() - i;
+                aggregatePeriod(t => parseDateOnly(t.date).getFullYear() === year, `${year}`);
             }
         }
         return data;
@@ -413,6 +406,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
 
     const TaskCard = ({ task, showDate = false }: { task: Task, showDate?: boolean }) => {
         const category = task.categoryId ? categories.find(c => c.id === task.categoryId) : null;
+        const project = task.projectId && projects ? projects.find(p => p.id === task.projectId) : null;
         return (
         <div
             onClick={() => onTaskClick(task)}
@@ -450,7 +444,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                     {showDate && (
                         <span className="text-[10px] font-medium px-2 py-0.5 bg-slate-100 dark:bg-slate-700 rounded-md text-slate-500">
-                            {new Date(task.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                            {parseDateOnly(task.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                         </span>
                     )}
                 </div>
@@ -458,6 +452,12 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
             <h4 className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors truncate relative z-10">
                 {task.title}
             </h4>
+            {project && (
+                <span className="inline-flex items-center gap-1 mt-1 max-w-full text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 relative z-10">
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: project.color }} />
+                    <span className="truncate">{project.name}</span>
+                </span>
+            )}
             {task.description && (
                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-1">
                     {task.description}
@@ -583,7 +583,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
                         <div className="flex items-center justify-between mb-4 px-2">
                             <h3 className="font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
                                 <span className="w-2 h-6 bg-primary rounded-full" />
-                                Tasks for {new Date(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                Tasks for {parseDateOnly(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                             </h3>
                             <span className="text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full">
                                 {stats.pending.length} Remaining
@@ -640,7 +640,7 @@ const Dashboard: React.FC<DashboardProps> = ({ tasks, selectedDate, userId, onTa
                                                 Missed
                                             </span>
                                             <span className="text-[10px] font-medium text-slate-400">
-                                                {new Date(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                                {parseDateOnly(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                                             </span>
                                         </div>
                                         <h5 className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-red-600 transition-colors truncate">
