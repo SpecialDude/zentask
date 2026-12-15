@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Task, TaskCategory } from '../types';
 import { getUser } from '../services/authClient';
 import NotificationSettings from './NotificationSettings';
-import { AccountSection, AchievementsSection, CategoriesSection, CirclesSection, DataExportSection, DeveloperSection, PrivacySection, WeeklyRecapCard, ZenRankCard } from './settings/index';
+import { AccountSection, AppearanceSection, AchievementsSection, CategoriesSection, CirclesSection, DataExportSection, DeveloperSection, PrivacySection, WeeklyRecapCard, ZenRankCard } from './settings/index';
 
 interface SettingsProps {
     tasks: Task[];
@@ -22,7 +22,7 @@ interface SettingsProps {
     onDeepLinkHandled?: () => void;
 }
 
-type SectionId = 'account' | 'privacy' | 'circles' | 'notifications' | 'achievements' | 'categories' | 'data' | 'developer';
+type SectionId = 'account' | 'appearance' | 'privacy' | 'circles' | 'notifications' | 'achievements' | 'categories' | 'data' | 'developer';
 
 interface SectionMeta {
     id: SectionId;
@@ -43,6 +43,12 @@ const SECTIONS: SectionMeta[] = [
         label: 'Account',
         hint: 'Name, email, timezone and password',
         icon: sectionIcon(<path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />),
+    },
+    {
+        id: 'appearance',
+        label: 'Appearance',
+        hint: 'Seasonal theme and snow',
+        icon: sectionIcon(<path d="M10 2l1.8 5.2L17 9l-5.2 1.8L10 16l-1.8-5.2L3 9l5.2-1.8L10 2z" />),
     },
     {
         id: 'privacy',
@@ -222,6 +228,8 @@ const Settings: React.FC<SettingsProps> = ({
                             <AccountSection userEmail={userEmail} userName={userName} timeZone={timeZone} onNameUpdate={onNameUpdate} />
                         </div>
                     )}
+
+                    {section === 'appearance' && <AppearanceSection />}
 
                     {section === 'categories' && (
                         <CategoriesSection

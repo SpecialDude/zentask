@@ -1,0 +1,353 @@
+/* ==========================================================================
+   Christmas season theme
+   Scoped under html.christmas; light/dark follow the existing html.dark class.
+   -------------------------------------------------------------------------- */
+
+html.christmas {
+  --zt-primary: 11 122 75; /* evergreen */
+  --season-cracks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340'%3E%3Cg fill='none' stroke='%238fc1e4' stroke-width='1' stroke-linecap='round' opacity='.45'%3E%3Cpath d='M28 96L74 110L96 88M74 110L86 158L58 196M74 110L120 124'/%3E%3Cpath d='M212 32L246 70L238 108M246 70L292 62'/%3E%3Cpath d='M256 214L284 246L270 292M284 246L322 238'/%3E%3Cpath d='M96 268L124 300M124 300L112 338'/%3E%3Cpath d='M150 12L176 40L168 66'/%3E%3C/g%3E%3C/svg%3E");
+  --season-bokeh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cdefs%3E%3CradialGradient id='b'%3E%3Cstop offset='0' stop-color='%23a8cbe4' stop-opacity='.32'/%3E%3Cstop offset='.55' stop-color='%23a8cbe4' stop-opacity='.1'/%3E%3Cstop offset='1' stop-color='%23a8cbe4' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='70' cy='84' r='26' fill='url(%23b)'/%3E%3Ccircle cx='290' cy='140' r='18' fill='url(%23b)'/%3E%3Ccircle cx='180' cy='260' r='32' fill='url(%23b)'/%3E%3Ccircle cx='360' cy='330' r='20' fill='url(%23b)'/%3E%3Ccircle cx='92' cy='352' r='14' fill='url(%23b)'/%3E%3Ccircle cx='250' cy='30' r='12' fill='url(%23b)'/%3E%3C/svg%3E");
+}
+
+html.christmas.dark {
+  --zt-primary: 16 185 129; /* aurora emerald */
+  --season-cracks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340'%3E%3Cg fill='none' stroke='%23bfe4ff' stroke-width='1' stroke-linecap='round' opacity='.18'%3E%3Cpath d='M28 96L74 110L96 88M74 110L86 158L58 196M74 110L120 124'/%3E%3Cpath d='M212 32L246 70L238 108M246 70L292 62'/%3E%3Cpath d='M256 214L284 246L270 292M284 246L322 238'/%3E%3Cpath d='M96 268L124 300M124 300L112 338'/%3E%3Cpath d='M150 12L176 40L168 66'/%3E%3C/g%3E%3C/svg%3E");
+  --season-bokeh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cdefs%3E%3CradialGradient id='b'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.26'/%3E%3Cstop offset='.55' stop-color='%23ffffff' stop-opacity='.08'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='70' cy='84' r='22' fill='url(%23b)'/%3E%3Ccircle cx='290' cy='140' r='16' fill='url(%23b)'/%3E%3Ccircle cx='180' cy='260' r='27' fill='url(%23b)'/%3E%3Ccircle cx='360' cy='330' r='18' fill='url(%23b)'/%3E%3Ccircle cx='92' cy='352' r='12' fill='url(%23b)'/%3E%3Ccircle cx='250' cy='30' r='10' fill='url(%23b)'/%3E%3C/svg%3E");
+}
+
+/* Primary surfaces switch to deep pine text in dark mode so the emerald
+   accent stays readable. */
+html.christmas.dark .bg-primary,
+html.christmas.dark .bg-primary.text-white {
+  color: #03251a;
+}
+
+/* --- Backdrop ------------------------------------------------------------ */
+
+html.christmas body {
+  background:
+    var(--season-bokeh) repeat 0 0 / 420px 420px,
+    linear-gradient(180deg, #f4faff 0%, #e9f2fb 45%, #eef6fc 100%);
+}
+
+html.christmas.dark body {
+  background:
+    var(--season-bokeh) repeat 0 0 / 420px 420px,
+    radial-gradient(1100px 540px at 12% -8%, rgba(20, 92, 112, 0.5), transparent 70%),
+    radial-gradient(900px 480px at 108% 8%, rgba(16, 74, 96, 0.45), transparent 72%),
+    linear-gradient(180deg, #062233 0%, #051a29 55%, #04121d 100%);
+}
+
+/* The app shell paints its own slate background; let the seasonal gradient
+   show through. Only the full-height shell is targeted, not small chips. */
+html.christmas #root > .bg-slate-50 {
+  background-color: transparent;
+}
+
+/* --- Chrome -------------------------------------------------------------- */
+
+/* Frosted glass sidebar with a settled snow drift along its top edge. */
+html.christmas aside {
+  background:
+    radial-gradient(26px 12px at 10% 0, rgba(255, 255, 255, 0.95) 66%, transparent 70%),
+    radial-gradient(38px 15px at 26% 0, rgba(255, 255, 255, 0.9) 64%, transparent 68%),
+    radial-gradient(30px 13px at 44% 0, rgba(255, 255, 255, 0.95) 66%, transparent 70%),
+    radial-gradient(44px 16px at 64% 0, rgba(255, 255, 255, 0.85) 62%, transparent 66%),
+    radial-gradient(32px 13px at 82% 0, rgba(255, 255, 255, 0.92) 66%, transparent 70%),
+    radial-gradient(24px 11px at 94% 0, rgba(255, 255, 255, 0.9) 66%, transparent 70%),
+    var(--season-cracks) 0 22px / 340px 340px,
+    linear-gradient(180deg, rgba(11, 122, 75, 0.07), rgba(11, 122, 75, 0) 55%),
+    linear-gradient(180deg, rgba(238, 250, 244, 0.94), rgba(228, 242, 251, 0.92));
+  border-right-color: rgba(150, 196, 228, 0.55);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.65);
+}
+
+html.christmas.dark aside {
+  background:
+    radial-gradient(26px 12px at 10% 0, rgba(219, 240, 255, 0.5) 66%, transparent 70%),
+    radial-gradient(38px 15px at 26% 0, rgba(219, 240, 255, 0.42) 64%, transparent 68%),
+    radial-gradient(30px 13px at 44% 0, rgba(219, 240, 255, 0.5) 66%, transparent 70%),
+    radial-gradient(44px 16px at 64% 0, rgba(219, 240, 255, 0.38) 62%, transparent 66%),
+    radial-gradient(32px 13px at 82% 0, rgba(219, 240, 255, 0.46) 66%, transparent 70%),
+    radial-gradient(24px 11px at 94% 0, rgba(219, 240, 255, 0.45) 66%, transparent 70%),
+    var(--season-cracks) 0 22px / 340px 340px,
+    linear-gradient(180deg, rgba(52, 211, 153, 0.09), rgba(0, 0, 0, 0) 55%),
+    linear-gradient(180deg, rgba(9, 30, 26, 0.95), rgba(6, 24, 36, 0.93));
+  border-right-color: rgba(70, 130, 160, 0.4);
+  box-shadow: inset -1px 0 0 rgba(190, 230, 255, 0.12);
+}
+
+/* Frosted glass header. */
+html.christmas header {
+  background-color: rgba(255, 255, 255, 0.9);
+  background-image:
+    var(--season-cracks),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(230, 243, 252, 0.86));
+  backdrop-filter: blur(14px) saturate(1.12);
+  border-bottom-color: rgba(150, 196, 228, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 36px -30px rgba(9, 66, 92, 0.75);
+}
+
+html.christmas.dark header {
+  background-color: rgba(6, 24, 36, 0.9);
+  background-image:
+    var(--season-cracks),
+    linear-gradient(180deg, rgba(10, 32, 48, 0.95), rgba(6, 24, 38, 0.88));
+  backdrop-filter: blur(14px) saturate(1.08);
+  border-bottom-color: rgba(70, 130, 160, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(190, 230, 255, 0.14),
+    0 18px 40px -26px rgba(0, 0, 0, 0.85);
+}
+
+/* Settled snow along the top edge of the header. */
+html.christmas header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 15px;
+  background:
+    radial-gradient(20px 10px at 8% 0, rgba(255, 255, 255, 0.95) 64%, transparent 68%),
+    radial-gradient(30px 13px at 22% 0, rgba(255, 255, 255, 0.85) 62%, transparent 66%),
+    radial-gradient(24px 11px at 38% 0, rgba(255, 255, 255, 0.95) 64%, transparent 68%),
+    radial-gradient(34px 14px at 56% 0, rgba(255, 255, 255, 0.8) 62%, transparent 66%),
+    radial-gradient(22px 10px at 72% 0, rgba(255, 255, 255, 0.92) 64%, transparent 68%),
+    radial-gradient(30px 13px at 88% 0, rgba(255, 255, 255, 0.85) 62%, transparent 66%),
+    radial-gradient(20px 10px at 98% 0, rgba(255, 255, 255, 0.9) 64%, transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0 3px, transparent 4px);
+  pointer-events: none;
+}
+
+html.christmas.dark header::before {
+  background:
+    radial-gradient(20px 10px at 8% 0, rgba(232, 246, 255, 0.62) 64%, transparent 68%),
+    radial-gradient(30px 13px at 22% 0, rgba(232, 246, 255, 0.52) 62%, transparent 66%),
+    radial-gradient(24px 11px at 38% 0, rgba(232, 246, 255, 0.62) 64%, transparent 68%),
+    radial-gradient(34px 14px at 56% 0, rgba(232, 246, 255, 0.48) 62%, transparent 66%),
+    radial-gradient(22px 10px at 72% 0, rgba(232, 246, 255, 0.56) 64%, transparent 68%),
+    radial-gradient(30px 13px at 88% 0, rgba(232, 246, 255, 0.5) 62%, transparent 66%),
+    radial-gradient(20px 10px at 98% 0, rgba(232, 246, 255, 0.55) 64%, transparent 68%),
+    linear-gradient(180deg, rgba(232, 246, 255, 0.55) 0 3px, transparent 4px);
+}
+
+/* Icicles hanging from the header's bottom edge. Irregular lengths so the row
+   reads as frozen drips instead of a repeating comb. */
+html.christmas header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -15px;
+  height: 17px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='17'%3E%3Cdefs%3E%3ClinearGradient id='i' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%23bfe0f7' stop-opacity='.55'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='0' y='0' width='220' height='2' fill='%23ffffff' opacity='.85'/%3E%3Cpath d='M6 2h7l-2.5 9q-.5 2.5-1 0z' fill='url(%23i)'/%3E%3Cpath d='M44 2h6l-3 15q-.5 3-1 0z' fill='url(%23i)'/%3E%3Cpath d='M90 2h8l-2 7q-.5 2-1 0z' fill='url(%23i)'/%3E%3Cpath d='M138 2h6l-2.5 12q-.5 3-1 0z' fill='url(%23i)'/%3E%3Cpath d='M184 2h7l-2.5 8q-.5 2.5-1 0z' fill='url(%23i)'/%3E%3C/svg%3E")
+    repeat-x left top / 220px 17px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+html.christmas.dark header::after {
+  opacity: 0.4;
+}
+
+/* Icy card borders and a faint crack pattern on solid cards. Gradients are
+   left alone so feature cards keep their own art. */
+html.christmas main .rounded-2xl.border.bg-white {
+  background-image: var(--season-cracks);
+  background-size: 340px 340px;
+  border-color: rgba(142, 190, 226, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -14px 26px -24px rgba(70, 140, 180, 0.4),
+    0 14px 30px -28px rgba(20, 80, 110, 0.6);
+}
+
+html.christmas.dark main .rounded-2xl.border.bg-white {
+  border-color: rgba(70, 130, 160, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(190, 230, 255, 0.12),
+    inset 0 -14px 30px -24px rgba(120, 190, 230, 0.14),
+    0 16px 34px -26px rgba(0, 0, 0, 0.8);
+}
+
+/* Frosted highlight on primary surfaces so the accent reads as ice. */
+html.christmas .bg-primary {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 10px 20px -16px rgba(4, 84, 60, 0.9);
+}
+
+/* The AI Plan gradient fades into the primary colour; with the evergreen
+   primary that would sweep through green, so keep it on its purple ramp. */
+html.christmas header .bg-gradient-to-r.from-purple-600.to-primary {
+  --tw-gradient-to: #4f46e5 var(--tw-gradient-to-position);
+}
+
+/* --- CSS snowfall (decorative level) ------------------------------------- */
+
+.season-snow-css {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Two tiled layers of six-arm crystals, widely spaced so they read as falling
+   snow rather than wallpaper; the light theme tints them a muted ice blue so
+   they stay visible on the pale backdrop. */
+.season-snow-css span {
+  --flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cdefs%3E%3Cg id='f' fill='none' stroke='%23ffffff' stroke-width='1.15' stroke-linecap='round'%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(60)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(120)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(180)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(240)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(300)'/%3E%3C/g%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.22'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='38' cy='52' r='20' fill='url(%23g)'/%3E%3Ccircle cx='154' cy='96' r='14' fill='url(%23g)'/%3E%3Ccircle cx='88' cy='182' r='16' fill='url(%23g)'/%3E%3Cuse href='%23f' transform='translate(38 52) scale(1.1)'/%3E%3Cuse href='%23f' transform='translate(154 96) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(88 182) scale(0.85)'/%3E%3C/svg%3E");
+  position: absolute;
+  inset: -20% 0;
+  background-image: var(--flake);
+  background-repeat: repeat;
+  will-change: background-position;
+}
+
+html:not(.dark) .season-snow-css span {
+  --flake: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cdefs%3E%3Cg id='f' fill='none' stroke='%237f9db8' stroke-width='1.15' stroke-linecap='round'%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(60)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(120)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(180)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(240)'/%3E%3Cpath d='M0 0V-7M0-4.4L1.9-5.9M0-4.4L-1.9-5.9' transform='rotate(300)'/%3E%3C/g%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23cfe7fb' stop-opacity='.26'/%3E%3Cstop offset='1' stop-color='%23cfe7fb' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='38' cy='52' r='20' fill='url(%23g)'/%3E%3Ccircle cx='154' cy='96' r='14' fill='url(%23g)'/%3E%3Ccircle cx='88' cy='182' r='16' fill='url(%23g)'/%3E%3Cuse href='%23f' transform='translate(38 52) scale(1.1)'/%3E%3Cuse href='%23f' transform='translate(154 96) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(88 182) scale(0.85)'/%3E%3C/svg%3E");
+}
+
+.season-snow-css span:nth-child(1) {
+  background-size: 240px 240px;
+  animation: season-snow-fall 26s linear infinite;
+  opacity: 0.55;
+}
+
+.season-snow-css span:nth-child(2) {
+  background-size: 360px 360px;
+  animation: season-snow-fall 40s linear infinite reverse;
+  opacity: 0.3;
+}
+
+@keyframes season-snow-fall {
+  from {
+    background-position: 0 -180px;
+  }
+  to {
+    background-position: 0 180px;
+  }
+}
+
+/* --- Canvas snowfall (full level) ---------------------------------------- */
+
+.season-snow-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* --- Frost veil ---------------------------------------------------------- */
+
+.season-frost {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 2.4s ease;
+}
+
+html.christmas-frost-1 .season-frost {
+  opacity: 0.16;
+}
+
+html.christmas-frost-2 .season-frost {
+  opacity: 0.3;
+}
+
+html.christmas-frost-3 .season-frost {
+  opacity: 0.44;
+}
+
+html.christmas-frost-4 .season-frost {
+  opacity: 0.6;
+}
+
+html.christmas-frost-5 .season-frost {
+  opacity: 0.74;
+}
+
+.season-frost::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(closest-side at 0% 0%, rgba(226, 242, 255, 0.95), transparent 100%) 0 0 / 55% 42% no-repeat,
+    radial-gradient(closest-side at 100% 0%, rgba(214, 235, 255, 0.85), transparent 100%) 100% 0 / 58% 44% no-repeat,
+    radial-gradient(closest-side at 0% 100%, rgba(214, 235, 255, 0.8), transparent 100%) 0 100% / 60% 46% no-repeat,
+    radial-gradient(closest-side at 100% 100%, rgba(226, 242, 255, 0.9), transparent 100%) 100% 100% / 58% 44% no-repeat;
+  filter: blur(3px);
+}
+
+.season-frost::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cg fill='none' stroke='%23a9cce8' stroke-width='1.2' opacity='0.7'%3E%3Cpath d='M30,30L62,62M46,32L64,50M32,46L50,64'/%3E%3Cpath d='M200,40L232,72M216,42L234,60M202,56L220,74'/%3E%3Cpath d='M40,210L76,246M56,212L74,230M42,226L60,244'/%3E%3Cpath d='M190,200L226,236M206,202L224,220M192,216L210,234'/%3E%3Cpath d='M130,96L130,136M118,106L130,118M142,106L130,118M118,128L130,116M142,128L130,116'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 260px 260px;
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+}
+
+html.christmas-frost-4 .season-frost,
+html.christmas-frost-5 .season-frost {
+  background: radial-gradient(120% 90% at 50% 50%, rgba(210, 235, 255, 0) 40%, rgba(198, 228, 252, 0.5) 100%);
+}
+
+/* --- Thaw ---------------------------------------------------------------- */
+
+.season-thaw {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(180deg, rgba(196, 228, 253, 0.6), rgba(196, 228, 253, 0) 58%),
+    repeating-linear-gradient(90deg, transparent 0 42px, rgba(214, 236, 255, 0.5) 42px 45px, transparent 45px 90px);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 55%, transparent 85%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 55%, transparent 85%);
+}
+
+html.season-thawing .season-thaw {
+  animation: season-thaw-sweep 2.6s ease-out both;
+}
+
+html.season-thawing .season-frost {
+  opacity: 0 !important;
+  transition: opacity 1.8s ease;
+}
+
+@keyframes season-thaw-sweep {
+  0% {
+    opacity: 0;
+    transform: translateY(-6%);
+  }
+  18% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4%);
+  }
+}
+
+/* --- Accessibility ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .season-snow-css span {
+    animation: none !important;
+  }
+
+  .season-thaw {
+    display: none;
+  }
+
+  .season-frost {
+    transition: none;
+  }
+}

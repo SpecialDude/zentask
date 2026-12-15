@@ -1,4 +1,5 @@
 export { default as AccountSection } from './AccountSection';
+export { default as AppearanceSection } from './AppearanceSection';
 export { default as AchievementsSection } from './AchievementsSection';
 export { default as CategoriesSection } from './CategoriesSection';
 export { default as DataExportSection } from './DataExportSection';

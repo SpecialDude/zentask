@@ -177,6 +177,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
     <div className={`flex flex-col ${level > 0 ? 'ml-4 md:ml-8 mt-2 border-l-2 border-slate-100 dark:border-slate-800 pl-4' : ''}`}>
       <div
         draggable={!task.carriedOverTo}
+        data-snowcap
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onDragOver={handleDragOver}

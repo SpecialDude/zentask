@@ -1,3 +1,9 @@
+@import './styles/christmas.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --zt-primary: 99 102 241;
+}

@@ -83,6 +83,9 @@ export function useTasks({ userId, showToast, onTaskCompleted, ensureProject }: 
 
         if (transitionedDates.size === 0) return;
 
+        // Warming the winter theme: every genuine completion thaws the frost.
+        window.dispatchEvent(new CustomEvent('zentask:thaw'));
+
         // All-time completion milestones (100 / 250 / 500 / 1000). Gated on a
         // real completion so loading history or syncing never looks like a jump.
         const milestone = checkTaskMilestone(countAllCompleted(prev), countAllCompleted(tasks));
