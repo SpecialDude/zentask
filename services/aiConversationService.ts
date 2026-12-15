@@ -7,7 +7,7 @@
  * through the normal task endpoints.
  */
 
-import { request } from './apiClient';
+import { request, streamRequest } from './apiClient';
 import type { RecurrencePattern, TaskPriority } from '../types';
 
 export interface AIConversationSummary {
@@ -103,14 +103,31 @@ export const renameConversation = (id: string, title: string) =>
 export const deleteConversation = (id: string) =>
   request<null>(conversationPath(id), { method: 'DELETE' });
 
-export const sendTurn = (input: {
-  input: string;
-  date?: string;
-  timezone?: string;
-  maxTasks?: number;
-  conversationId?: string;
-}) =>
-  request<AITurnResponse>('/ai/plan', {
+export interface AIProgressEvent {
+  type: 'stage' | 'provider' | 'tool';
+  stage?: string;
+  provider?: string;
+  state?: 'start' | 'done' | 'failed';
+  name?: string;
+  label: string;
+  ok?: boolean;
+}
+
+export interface SendTurnOptions {
+  onEvent?: (event: AIProgressEvent) => void;
+}
+
+export const sendTurn = (
+  input: {
+    input: string;
+    date?: string;
+    timezone?: string;
+    maxTasks?: number;
+    conversationId?: string;
+  },
+  options: SendTurnOptions = {}
+) =>
+  streamRequest<AITurnResponse>('/ai/plan', {
     method: 'POST',
     body: {
       input: input.input,
@@ -118,7 +135,11 @@ export const sendTurn = (input: {
       ...(input.timezone ? { timezone: input.timezone } : {}),
       maxTasks: input.maxTasks ?? 40,
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      stream: true,
     },
+    onEvent: options.onEvent
+      ? (event) => options.onEvent?.(event as unknown as AIProgressEvent)
+      : undefined,
   });
 
 export const recordTurnOutcome = (turnId: string, outcome: unknown) =>
