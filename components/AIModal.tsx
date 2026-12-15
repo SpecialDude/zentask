@@ -7,6 +7,7 @@ import {
   AIConversationSummary,
   AIMessage,
   AIOperation,
+  AIProgressEvent,
   AITaskDraft,
   createConversation,
   deleteConversation,
@@ -136,6 +137,38 @@ const Glyph: React.FC<{ name: string; className?: string }> = ({ name, className
   </svg>
 );
 
+const ProgressIcon: React.FC<{ event: AIProgressEvent; active: boolean }> = ({
+  event,
+  active,
+}) => {
+  if (event.state === 'failed' || event.ok === false) {
+    return <Glyph name="error" className="h-3.5 w-3.5 text-amber-500 shrink-0 mt-0.5" />;
+  }
+  if (active) {
+    return (
+      <svg
+        className="animate-spin h-3.5 w-3.5 text-purple-500 shrink-0 mt-0.5"
+        viewBox="0 0 24 24"
+        fill="none"
+      >
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+  );
+};
+
 const AIModal: React.FC<AIModalProps> = ({
   onClose,
   onApplyOperations,
@@ -159,6 +192,7 @@ const AIModal: React.FC<AIModalProps> = ({
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<AIProgressEvent[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = useRef(input);
@@ -275,7 +309,7 @@ const AIModal: React.FC<AIModalProps> = ({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, pendingTurn, loading]);
+  }, [messages, pendingTurn, loading, progress]);
 
   const handleVoiceTranscript = useCallback((transcript: string) => {
     setInput(transcript);
@@ -287,6 +321,7 @@ const AIModal: React.FC<AIModalProps> = ({
     setLoading(true);
     setError(null);
     setLastResult(null);
+    setProgress([]);
     try {
       let id = conversationId;
       if (!id) {
@@ -296,7 +331,12 @@ const AIModal: React.FC<AIModalProps> = ({
         setConversations((prev) => [created, ...prev]);
         remember(id);
       }
-      const turn = await sendTurn({ input: text, date, timezone: timeZone, conversationId: id });
+      const turn = await sendTurn(
+        { input: text, date, timezone: timeZone, conversationId: id },
+        {
+          onEvent: (event) => setProgress((prev) => [...prev.slice(-39), event]),
+        }
+      );
 
       const userMessage: AIMessage = {
         id: `local-${turn.turnId}`,
@@ -334,6 +374,7 @@ const AIModal: React.FC<AIModalProps> = ({
       setError(err?.message || 'Failed to reach the AI. Check your connection and try again.');
     } finally {
       setLoading(false);
+      setProgress([]);
     }
   };
 
@@ -725,12 +766,40 @@ const AIModal: React.FC<AIModalProps> = ({
 
           {loading && (
             <div className="flex justify-start">
-              <div className="bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl rounded-bl-md px-3.5 py-2.5 flex items-center gap-2 text-slate-400 text-sm">
-                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                </svg>
-                Thinking…
+              <div className="max-w-[85%] min-w-[240px] bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl rounded-bl-md px-3.5 py-2.5 space-y-1.5">
+                {progress.length === 0 ? (
+                  <div className="flex items-center gap-2 text-slate-400 text-sm">
+                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Thinking…
+                  </div>
+                ) : (
+                  progress.map((event, index) => {
+                    const active = index === progress.length - 1 && event.state !== 'failed';
+                    const failed = event.state === 'failed' || event.ok === false;
+                    return (
+                      <div
+                        key={`${event.type}-${event.stage ?? event.name ?? event.provider ?? index}-${index}`}
+                        className="flex items-start gap-2 text-xs leading-5"
+                      >
+                        <ProgressIcon event={event} active={active} />
+                        <span
+                          className={
+                            failed
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : active
+                                ? 'text-slate-700 dark:text-slate-200'
+                                : 'text-slate-500 dark:text-slate-400'
+                          }
+                        >
+                          {event.label}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}

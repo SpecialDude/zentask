@@ -151,12 +151,7 @@ function withQuery(
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
   const method = options.method || 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET') {
-    const token = await getCsrfToken();
-    if (token) headers['X-CSRFToken'] = token;
-  }
+  const headers = await buildHeaders(method, options, 'application/json');
   return fetch(withQuery(apiUrl(path), options.query), {
     method,
     credentials: 'include',
@@ -164,6 +159,20 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: options.signal,
   });
+}
+
+async function buildHeaders(
+  method: string,
+  options: RequestOptions,
+  accept: string
+): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { Accept: accept };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (method !== 'GET') {
+    const token = await getCsrfToken();
+    if (token) headers['X-CSRFToken'] = token;
+  }
+  return headers;
 }
 
 export async function request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -181,6 +190,109 @@ export async function request<T = unknown>(path: string, options: RequestOptions
     throw new ApiError(messageFromBody(body, response.status), response.status, body);
   }
   return body as T;
+}
+
+export interface StreamRequestOptions extends RequestOptions {
+  onEvent?: (event: Record<string, unknown>) => void;
+}
+
+function eventDataFromBlock(block: string): string | null {
+  const lines: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith('data:')) lines.push(line.slice(5).trimStart());
+  }
+  return lines.length > 0 ? lines.join('\n') : null;
+}
+
+/**
+ * POST/GET that consumes an SSE progress stream and resolves with the final
+ * `result` event payload. Falls back to plain JSON when the server answers
+ * with application/json.
+ */
+export async function streamRequest<T = unknown>(
+  path: string,
+  options: StreamRequestOptions = {}
+): Promise<T> {
+  const method = options.method || 'POST';
+  const requestInit = async (): Promise<Response> => {
+    const headers = await buildHeaders(method, options, 'application/json, text/event-stream');
+    return fetch(withQuery(apiUrl(path), options.query), {
+      method,
+      credentials: 'include',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    });
+  };
+
+  let response = await requestInit();
+  if (response.status === 401 && !options.skipAuthRefresh) {
+    if (await refreshSession()) {
+      response = await requestInit();
+    }
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('text/event-stream')) {
+    const body = await readBody(response);
+    if (!response.ok) {
+      if (response.status === 401) unauthenticatedHandler?.();
+      throw new ApiError(messageFromBody(body, response.status), response.status, body);
+    }
+    return body as T;
+  }
+
+  if (!response.ok || !response.body) {
+    const body = await readBody(response);
+    if (response.status === 401) unauthenticatedHandler?.();
+    throw new ApiError(messageFromBody(body, response.status), response.status, body);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const handleBlock = (block: string): { value: T } | null => {
+    const data = eventDataFromBlock(block);
+    if (!data) return null;
+    let event: Record<string, unknown>;
+    try {
+      event = JSON.parse(data) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+    options.onEvent?.(event);
+    if (event.type === 'result') return { value: event.payload as T };
+    if (event.type === 'error') {
+      const status = typeof event.status === 'number' ? event.status : 500;
+      const payload = event.payload ?? null;
+      throw new ApiError(messageFromBody(payload, status), status, payload);
+    }
+    return null;
+  };
+
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let match = buffer.match(/\r?\n\r?\n/);
+      while (match && match.index !== undefined) {
+        const block = buffer.slice(0, match.index);
+        buffer = buffer.slice(match.index + match[0].length);
+        const outcome = handleBlock(block);
+        if (outcome) return outcome.value;
+        match = buffer.match(/\r?\n\r?\n/);
+      }
+    }
+    buffer += decoder.decode();
+    const tail = handleBlock(buffer);
+    if (tail) return tail.value;
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+
+  throw new ApiError('The AI response ended before a plan arrived. Please try again.', 0, null);
 }
 
 /** Follow DRF pagination (`results`/`next`) and return every row. */
