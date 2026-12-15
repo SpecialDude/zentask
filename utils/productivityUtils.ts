@@ -6,6 +6,7 @@
  */
 
 import { Task, TaskStatus } from '../types';
+import { addDaysToDateStr, getTodayStr } from '../utils';
 
 export const TASK_MILESTONES = [100, 250, 500, 1000];
 
@@ -32,14 +33,13 @@ export const getCurrentStreak = (tasks: Task[]): number => {
     );
     if (completedDates.size === 0) return 0;
 
-    const fmt = (d: Date) => d.toISOString().split('T')[0];
-    const cursor = new Date();
-    if (!completedDates.has(fmt(cursor))) cursor.setDate(cursor.getDate() - 1);
+    let cursor = getTodayStr();
+    if (!completedDates.has(cursor)) cursor = addDaysToDateStr(cursor, -1);
 
     let streak = 0;
-    while (completedDates.has(fmt(cursor))) {
+    while (completedDates.has(cursor)) {
         streak++;
-        cursor.setDate(cursor.getDate() - 1);
+        cursor = addDaysToDateStr(cursor, -1);
     }
     return streak;
 };

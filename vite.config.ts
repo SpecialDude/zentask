@@ -9,6 +9,7 @@ const API_PREFIXES = [
   '/auth',
   '/tasks',
   '/categories',
+  '/projects',
   '/lists',
   '/feedback',
   '/analytics',

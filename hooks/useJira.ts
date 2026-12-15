@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { JiraConnection, JiraProject, JiraIssue, JiraTaskMapping, Task, TaskStatus } from '../types';
 import * as jiraService from '../services/jiraService';
 import * as taskService from '../services/taskService';
+import { getTodayStr } from '../utils';
 
 interface UseJiraOptions {
     userId?: string;
@@ -114,7 +115,7 @@ export function useJira({ userId, onTaskUpdate, showToast }: UseJiraOptions) {
         if (!userId) return;
 
         for (const issue of issues) {
-            const date = dates[issue.id] || new Date().toISOString().split('T')[0];
+            const date = dates[issue.id] || getTodayStr();
             const status = jiraService.mapJiraStatusToZenTask(issue.statusCategory) as TaskStatus;
 
             // Find parent ZenTask if this issue has a Jira parent

@@ -15,6 +15,7 @@ import {
     updateUser,
 } from '../services/authClient';
 import { reconcilePushSubscription } from '../services/notificationService';
+import { getBrowserTimeZone } from '../utils';
 
 export interface AuthUser {
     id: string;
@@ -22,12 +23,14 @@ export interface AuthUser {
     displayName?: string;
 }
 
-// Persist the user's IANA timezone in account metadata so backend schedulers
-// (task reminders, quiet hours) can fire at the correct local time.
+// Persist the browser timezone the first time an account has none. A manual
+// choice made in Settings is never overwritten; the server recomputes pending
+// reminder rows when the zone changes.
 async function ensureTimezone(current?: string) {
     try {
+        if (typeof current === 'string' && current.trim()) return;
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (!timezone || current === timezone) return;
+        if (!timezone) return;
         await updateUser({ timezone });
     } catch (error) {
         console.error('Failed to save timezone:', error);
@@ -119,10 +122,17 @@ export function useAuth() {
           }
         : null;
 
+    const storedTimeZone = session?.user.user_metadata?.timezone;
+    const timeZone =
+        typeof storedTimeZone === 'string' && storedTimeZone
+            ? storedTimeZone
+            : getBrowserTimeZone();
+
     return {
         session,
         user,
         userName,
+        timeZone,
         isAdmin,
         isRecovery: false,
         setUserName,

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Task } from '../types';
 import { ProductivityInsight } from '../services/insightsService';
 import { detectBlockingOpportunities, generateTimeBlockRecommendations, assignTasksToBlocks } from '../services/timeBlockingService';
+import { addDaysToDateStr, getTodayStr } from '../utils';
 
 interface TimeBlockingSuggestionProps {
     tasks: Task[];
@@ -53,9 +54,7 @@ const TimeBlockingSuggestion: React.FC<TimeBlockingSuggestionProps> = ({
 
     const handleBlockTime = () => {
         const tasksToBlock = suggestedTasks.filter(t => selectedTasks.has(t.id));
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const tomorrowStr = tomorrow.toISOString().split('T')[0];
+        const tomorrowStr = addDaysToDateStr(getTodayStr(), 1);
 
         const assignments = assignTasksToBlocks(tasksToBlock, tomorrowStr, insights);
 

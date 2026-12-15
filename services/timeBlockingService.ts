@@ -5,6 +5,7 @@
 
 import { Task, TaskPriority, TaskStatus } from '../types';
 import { analyzeCarryOverPatterns, ProductivityInsight } from './insightsService';
+import { addDaysToDateStr, getTodayStr, parseDateOnly } from '../utils';
 
 export interface TimeBlock {
     id: string;
@@ -228,7 +229,7 @@ export const generateTimeBlockRecommendations = (
     allTasks: Task[],
     insights: ProductivityInsight
 ): TimeBlockRecommendation => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayStr();
     
     // Analyze which days to avoid based on carry-over patterns
     const avoidDays: number[] = [];
@@ -243,12 +244,10 @@ export const generateTimeBlockRecommendations = (
 
     // Find next preferred day
     const nextPreferredDate = (() => {
-        const now = new Date();
         for (let i = 0; i < 7; i++) {
-            const checkDate = new Date(now);
-            checkDate.setDate(checkDate.getDate() + i);
-            if (preferredDays.includes(checkDate.getDay())) {
-                return checkDate.toISOString().split('T')[0];
+            const candidate = addDaysToDateStr(today, i);
+            if (preferredDays.includes(parseDateOnly(candidate).getDay())) {
+                return candidate;
             }
         }
         return today;
@@ -380,7 +379,7 @@ export const detectBlockingOpportunities = (
     // Trigger 3: Abandoned tasks (could benefit from dedicated time)
     if (insights.totalAbandoned >= 3) {
         const abandonedTasks = tasks.filter(t => {
-            const today = new Date().toISOString().split('T')[0];
+            const today = getTodayStr();
             return t.date < today && 
                    t.status === TaskStatus.TODO && 
                    !t.carriedOverTo;

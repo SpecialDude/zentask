@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { JiraIssue } from '../../types';
 import LoadingSpinner from '../LoadingSpinner';
+import { getTodayStr } from '../../utils';
 
 interface JiraImportModalProps {
     issues: JiraIssue[];
@@ -11,7 +12,7 @@ interface JiraImportModalProps {
 }
 
 const JiraImportModal: React.FC<JiraImportModalProps> = ({ issues, isLoading, projectKey, onImport, onClose }) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayStr();
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [dates, setDates] = useState<Record<string, string>>({});
 

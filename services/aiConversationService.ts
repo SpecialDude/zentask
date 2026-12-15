@@ -1,9 +1,10 @@
 /**
  * AI planning conversations.
  *
- * A thread is scoped to one day. Every turn carries the transcript plus the
- * live tasks for that day, and answers with validated task operations the SPA
- * reviews and applies through the normal task endpoints.
+ * A thread belongs to the user, not a single day: it keeps its own transcript
+ * and can plan tasks across any dates. Every turn runs the server-side tool
+ * loop and answers with validated task operations the SPA reviews and applies
+ * through the normal task endpoints.
  */
 
 import { request } from './apiClient';
@@ -11,7 +12,7 @@ import type { RecurrencePattern, TaskPriority } from '../types';
 
 export interface AIConversationSummary {
   id: string;
-  targetDate: string;
+  startDate: string;
   title: string;
   createdAt: string;
   updatedAt: string;
@@ -21,6 +22,7 @@ export interface AITaskDraft {
   title: string;
   description?: string;
   date?: string;
+  project?: string;
   startTime?: string;
   duration?: number;
   priority?: TaskPriority;
@@ -34,6 +36,8 @@ export interface AITaskDraft {
 export interface AIChangeSet {
   title?: string;
   description?: string;
+  date?: string;
+  project?: string | null;
   startTime?: string | null;
   duration?: number | null;
   priority?: TaskPriority | null;
@@ -74,15 +78,15 @@ export interface AIApplyResult {
 
 const conversationPath = (id: string) => `/ai/conversations/${encodeURIComponent(id)}`;
 
-export const listConversations = (date: string) =>
-  request<{ conversations: AIConversationSummary[] }>(
-    `/ai/conversations?date=${encodeURIComponent(date)}`
-  ).then((body) => body.conversations);
+export const listConversations = () =>
+  request<{ conversations: AIConversationSummary[] }>('/ai/conversations').then(
+    (body) => body.conversations
+  );
 
-export const createConversation = (date: string, title = '') =>
+export const createConversation = (date?: string, title = '') =>
   request<AIConversationSummary>('/ai/conversations', {
     method: 'POST',
-    body: { date, title },
+    body: { ...(date ? { date } : {}), title },
   });
 
 export const fetchConversation = (id: string) =>
@@ -101,7 +105,8 @@ export const deleteConversation = (id: string) =>
 
 export const sendTurn = (input: {
   input: string;
-  date: string;
+  date?: string;
+  timezone?: string;
   maxTasks?: number;
   conversationId?: string;
 }) =>
@@ -109,7 +114,8 @@ export const sendTurn = (input: {
     method: 'POST',
     body: {
       input: input.input,
-      date: input.date,
+      ...(input.date ? { date: input.date } : {}),
+      ...(input.timezone ? { timezone: input.timezone } : {}),
       maxTasks: input.maxTasks ?? 40,
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
     },

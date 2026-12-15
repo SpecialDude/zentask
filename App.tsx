@@ -3,7 +3,7 @@ import { Task, TaskStatus, QuickList } from './types';
 import { getTodayStr } from './utils';
 
 // Custom hooks
-import { useTheme, useAuth, useViewNavigation, useTasks, useQuickLists, useJira, useTaskSuggestions, useCategories, useCircles } from './hooks';
+import { useTheme, useAuth, useViewNavigation, useProjects, useTasks, useQuickLists, useJira, useTaskSuggestions, useCategories, useCircles } from './hooks';
 
 // Layout components
 import { Sidebar, Header, BottomNav } from './components/layout';
@@ -24,6 +24,9 @@ import {
 
 // Task components
 import { TaskModal, TaskDetailModal, TaskReviewModal, ExtendRecurringModal } from './components/tasks';
+
+// Project components
+import { ProjectsPage } from './components/projects';
 
 // Other components
 import AIModal from './components/AIModal';
@@ -112,7 +115,7 @@ const App: React.FC = () => {
   const { showToast } = useToast();
 
   // Core hooks
-  const { session, userName, setUserName, isLoading, isAdmin, isRecovery } = useAuth();
+  const { session, userName, setUserName, timeZone, isLoading, isAdmin, isRecovery } = useAuth();
   const { isDarkMode, setIsDarkMode } = useTheme();
   const { viewType, setViewType } = useViewNavigation();
 
@@ -159,7 +162,24 @@ const App: React.FC = () => {
   useEffect(() => startEngagementTelemetry(), []);
 
   // UI state
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
+  const dateTouchedRef = useRef(false);
+  const autoTodayRef = useRef(selectedDate);
+  const selectDate = useCallback((date: string) => {
+    dateTouchedRef.current = true;
+    setSelectedDate(date);
+  }, []);
+
+  // Once the account timezone resolves, shift the default day to the user's
+  // local today unless they already navigated somewhere.
+  useEffect(() => {
+    if (!session || dateTouchedRef.current) return;
+    const today = getTodayStr(timeZone);
+    if (today !== autoTodayRef.current) {
+      autoTodayRef.current = today;
+      setSelectedDate(today);
+    }
+  }, [session, timeZone]);
   const [settingsSection, setSettingsSection] = useState<'account' | 'privacy' | 'circles'>('account');
   const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
   // /join/<code> and /invite/<token> links: captured before the URL is reset,
@@ -187,6 +207,22 @@ const App: React.FC = () => {
   const [editingList, setEditingList] = useState<QuickList | undefined>(undefined);
   const [isListModalOpen, setIsListModalOpen] = useState(false);
 
+  // Projects
+  const {
+    projects,
+    isLoading: isProjectsLoading,
+    createProject,
+    ensureProject,
+    updateProject,
+    removeProject,
+    addMilestone,
+    updateMilestone,
+    removeMilestone,
+  } = useProjects({
+    userId: session?.user?.id,
+    showToast,
+  });
+
   // Task operations via hook
   const {
     tasks,
@@ -205,6 +241,7 @@ const App: React.FC = () => {
   } = useTasks({
     userId: session?.user?.id,
     showToast,
+    ensureProject,
     onTaskCompleted: (task) => setReviewingTask(task)
   });
 
@@ -325,6 +362,26 @@ const App: React.FC = () => {
     setPrefilledData(undefined);
   };
 
+  const handleAddTaskToProject = (projectId: string) => {
+    setEditingTask(undefined);
+    setParentForSubtask(null);
+    setPrefilledData({ projectId });
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteProject = async (id: string): Promise<boolean> => {
+    const ok = await removeProject(id);
+    if (ok) await refetchTasks();
+    return ok;
+  };
+
+  const handleCreateProjectInline = (name: string) => {
+    const cleaned = name.trim();
+    const existing = projects.find(p => p.name.toLowerCase() === cleaned.toLowerCase());
+    if (existing) return Promise.resolve(existing);
+    return createProject({ name: cleaned });
+  };
+
   const handleDeleteTask = async (id: string, deleteType: 'one' | 'all' | 'following' = 'one', confirmed = false) => {
     const task = tasks.find(t => t.id === id);
     if (!task) return;
@@ -391,7 +448,7 @@ const App: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const date = params.get('date');
     const taskId = params.get('task');
-    if (date) setSelectedDate(date);
+    if (date) selectDate(date);
     if (taskId) {
       const task = tasks.find(t => t.id === taskId);
       if (task) {
@@ -401,7 +458,7 @@ const App: React.FC = () => {
     } else if (date) {
       window.history.replaceState({}, '', window.location.pathname);
     }
-  }, [tasks]);
+  }, [tasks, selectDate]);
 
   // Loading state
   if (isLoading) return (
@@ -469,7 +526,8 @@ const App: React.FC = () => {
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         <Header
           selectedDate={selectedDate}
-          setSelectedDate={setSelectedDate}
+          setSelectedDate={selectDate}
+          timeZone={timeZone}
           onAddTask={() => handleOpenModal()}
           onOpenSidebar={() => setIsSidebarOpen(true)}
           onOpenAI={() => { setAiInitialMode('text'); setIsAIModalOpen(true); }}
@@ -487,8 +545,9 @@ const App: React.FC = () => {
               selectedDate={selectedDate}
               userId={session.user.id}
               categories={categories}
-              onTaskClick={(t) => { setSelectedDate(t.date); setViewType('LIST'); }}
-              onGoToDate={(d) => { setSelectedDate(d); setViewType('LIST'); }}
+              projects={projects}
+              onTaskClick={(t) => { selectDate(t.date); setViewType('LIST'); }}
+              onGoToDate={(d) => { selectDate(d); setViewType('LIST'); }}
               onExtendSeries={(t) => setExtendingTask(t)}
             />
           ) : viewType === 'LIST' ? (
@@ -497,6 +556,7 @@ const App: React.FC = () => {
                 tasks={filteredTasks}
                 allTasks={tasks}
                 categories={categories}
+                projects={projects}
                 onUpdateTask={updateTask}
                 onDeleteTask={handleDeleteTask}
                 onEditTask={(t) => handleOpenModal(t)}
@@ -509,7 +569,7 @@ const App: React.FC = () => {
               />
               <TaskSuggestionsWidget
                 suggestions={availableSuggestions}
-                isToday={selectedDate === getTodayStr()}
+                isToday={selectedDate === getTodayStr(timeZone)}
                 onApply={(suggestion) => {
                   const prefilled = buildTaskFromSuggestion(suggestion);
                   setEditingTask(undefined);
@@ -526,6 +586,7 @@ const App: React.FC = () => {
               tasks={tasks}
               userEmail={session.user.email || ''}
               userName={userName}
+              timeZone={timeZone}
               categories={categories}
               onNameUpdate={setUserName}
               onAddCategory={addCategory}
@@ -546,6 +607,28 @@ const App: React.FC = () => {
               onSelectCircle={(circleId) => setSelectedCircleId(circleId || null)}
               onCirclesChanged={refreshCircles}
               onOpenSettings={() => { setSettingsSection('circles'); setViewType('SETTINGS'); }}
+            />
+          ) : viewType === 'PROJECTS' ? (
+            <ProjectsPage
+              projects={projects}
+              tasks={tasks}
+              categories={categories}
+              isLoading={isProjectsLoading}
+              onViewTask={(t) => setViewingTask(t)}
+              onEditTask={(t) => handleOpenModal(t)}
+              onUpdateTask={updateTask}
+              onDeleteTask={handleDeleteTask}
+              onAddSubtask={(parentId) => handleOpenModal(undefined, parentId)}
+              onCarryOver={carryOverTask}
+              onExtendSeries={(t) => setExtendingTask(t)}
+              onReparent={reparentTask}
+              onCreateProject={createProject}
+              onUpdateProject={updateProject}
+              onDeleteProject={handleDeleteProject}
+              onAddMilestone={addMilestone}
+              onUpdateMilestone={updateMilestone}
+              onRemoveMilestone={removeMilestone}
+              onAddTaskToProject={handleAddTaskToProject}
             />
           ) : viewType === 'SUMMIT' ? (
             <SummitView
@@ -571,6 +654,7 @@ const App: React.FC = () => {
               tasks={filteredTasks}
               allTasks={tasks}
               categories={categories}
+              projects={projects}
               onUpdateTask={updateTask}
               onDeleteTask={handleDeleteTask}
               onEditTask={(t) => handleOpenModal(t)}
@@ -602,6 +686,8 @@ const App: React.FC = () => {
             prefilledData={prefilledData}
             isSubtask={!!parentForSubtask}
             categories={categories}
+            projects={projects}
+            onCreateProject={handleCreateProjectInline}
           />
         )}
 
@@ -612,7 +698,9 @@ const App: React.FC = () => {
             categories={categories}
             initialMode={aiInitialMode}
             date={selectedDate}
-            tasks={filteredTasks}
+            timeZone={timeZone}
+            tasks={tasks}
+            projects={projects}
           />
         )}
 
@@ -621,6 +709,7 @@ const App: React.FC = () => {
             task={viewingTask}
             allTasks={tasks}
             categories={categories}
+            projects={projects}
             onClose={() => setViewingTask(null)}
             onEdit={() => { setViewingTask(null); handleOpenModal(viewingTask); }}
           />

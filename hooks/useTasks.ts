@@ -5,8 +5,8 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Task, TaskStatus, RecurrencePattern } from '../types';
-import { generateId, getTodayStr, getStatusFromProgress } from '../utils';
+import { Task, TaskStatus, RecurrencePattern, Project } from '../types';
+import { generateId, getTodayStr, getStatusFromProgress, formatDateShort, addDaysToDateStr, parseDateOnly, toDateStr } from '../utils';
 import * as taskService from '../services/taskService';
 import type { AIApplyResult, AIOperation, AITaskDraft } from '../services/aiConversationService';
 import { celebrateDayComplete, celebrateMilestone, isDayFullyCleared } from '../utils/confetti';
@@ -16,9 +16,10 @@ interface UseTasksOptions {
     userId: string | undefined;
     showToast: (message: string, type: 'success' | 'error' | 'info', duration?: number, action?: { label: string; onClick: () => void }) => void;
     onTaskCompleted?: (task: Task) => void;
+    ensureProject?: (name: string) => Promise<Project | null>;
 }
 
-export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions) {
+export function useTasks({ userId, showToast, onTaskCompleted, ensureProject }: UseTasksOptions) {
     const [tasks, setTasks] = useState<Task[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [celebration, setCelebration] = useState<{ id: number; clearedDate: string } | null>(null);
@@ -360,9 +361,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
 
                 // 3. Update base task end date if it survives
                 if (baseTask && baseTask.date < targetDate) {
-                    const prevDate = new Date(targetDate);
-                    prevDate.setDate(prevDate.getDate() - 1);
-                    const prevDateStr = prevDate.toISOString().split('T')[0];
+                    const prevDateStr = addDaysToDateStr(targetDate, -1);
                     await taskService.updateTaskInDb(baseTaskId, { recurrenceEndDate: prevDateStr });
                 }
 
@@ -375,9 +374,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
 
                     // Update base task end date locally if it survived
                     if (baseTask && baseTask.date < targetDate) {
-                        const prevDate = new Date(targetDate);
-                        prevDate.setDate(prevDate.getDate() - 1);
-                        const prevDateStr = prevDate.toISOString().split('T')[0];
+                        const prevDateStr = addDaysToDateStr(targetDate, -1);
                         updated = updated.map(t => t.id === baseTaskId ? { ...t, recurrenceEndDate: prevDateStr, updatedAt: Date.now() } : t);
                     }
                     return updated;
@@ -405,7 +402,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
         }
 
         await refetchTasks();
-        showToast(`Task carried over to ${new Date(newDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, 'success');
+        showToast(`Task carried over to ${formatDateShort(newDate)}`, 'success');
     }, [userId, tasks, showToast, refetchTasks]);
 
     // Extend recurring series
@@ -424,7 +421,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
 
         const pattern = templateTask.recurrencePattern;
         const newInstances: Task[] = [];
-        let currentDate = new Date(lastInstance.date);
+        let currentDate = parseDateOnly(lastInstance.date);
         let addedCount = 0;
 
         const getSubtree = (pId: string, date: string): Task[] => {
@@ -440,12 +437,12 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
             let shouldAdd = false;
 
             if (pattern === RecurrencePattern.DAILY) shouldAdd = true;
-            else if (pattern === RecurrencePattern.WEEKLY && currentDate.getDay() === new Date(templateTask.date).getDay()) shouldAdd = true;
+            else if (pattern === RecurrencePattern.WEEKLY && currentDate.getDay() === parseDateOnly(templateTask.date).getDay()) shouldAdd = true;
             else if (pattern === RecurrencePattern.WEEKDAYS && currentDate.getDay() !== 0 && currentDate.getDay() !== 6) shouldAdd = true;
-            else if (pattern === RecurrencePattern.MONTHLY && currentDate.getDate() === new Date(templateTask.date).getDate()) shouldAdd = true;
+            else if (pattern === RecurrencePattern.MONTHLY && currentDate.getDate() === parseDateOnly(templateTask.date).getDate()) shouldAdd = true;
 
             if (shouldAdd) {
-                const dateStr = currentDate.toISOString().split('T')[0];
+                const dateStr = toDateStr(currentDate);
                 const newRootId = generateId();
 
                 newInstances.push({
@@ -500,6 +497,8 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
 
     // Apply the operations an AI turn proposed, then resync from the server so
     // cascaded deletes and server-side normalization land in state too.
+    // Projects in the operations are names: resolve them (case-insensitive) to
+    // existing projects, or create them on the fly before touching tasks.
     const applyAIOperations = useCallback(async (
         operations: AIOperation[],
         taskDate: string
@@ -507,11 +506,41 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
         const result: AIApplyResult = { applied: [], failed: [] };
         if (!userId) return result;
 
-        const buildTasks = (draft: AITaskDraft, parentId: string | null): Task[] => {
+        const projectIdCache = new Map<string, { id: string | null; error?: string }>();
+
+        const resolveProjectName = async (rawName: string): Promise<{ id: string | null; error?: string }> => {
+            const name = rawName.trim();
+            if (!name) return { id: null };
+            const key = name.toLowerCase();
+            const cached = projectIdCache.get(key);
+            if (cached) return cached;
+            const project = ensureProject ? await ensureProject(name) : null;
+            const resolved = project
+                ? { id: project.id }
+                : { id: null, error: `Could not find or create project "${name}"` };
+            projectIdCache.set(key, resolved);
+            return resolved;
+        };
+
+        const buildTaskTree = async (
+            draft: AITaskDraft,
+            parentId: string | null,
+            fallbackDate: string,
+            inheritedProjectId: string | null
+        ): Promise<Task[]> => {
+            let projectId = inheritedProjectId;
+            const draftProject = draft.project?.trim();
+            if (draftProject) {
+                const resolved = await resolveProjectName(draftProject);
+                if (!resolved.id) throw new Error(resolved.error);
+                projectId = resolved.id;
+            }
             const taskId = generateId();
+            const date = draft.date || fallbackDate;
             const task: Task = {
                 id: taskId, user_id: userId, title: draft.title, description: draft.description || '',
-                date: draft.date || taskDate, startTime: draft.startTime || '', duration: draft.duration || 0,
+                projectId,
+                date, startTime: draft.startTime || '', duration: draft.duration || 0,
                 status: TaskStatus.TODO, completion: 0, priority: draft.priority,
                 parentId, createdAt: Date.now(), updatedAt: Date.now(),
                 categoryId: draft.categoryId || null,
@@ -519,13 +548,26 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
                 recurrencePattern: draft.recurrencePattern,
                 recurrenceEndDate: draft.recurrenceEndDate,
             } as Task;
-            const subtasks = (draft.subtasks || []).flatMap((sub) => buildTasks(sub, taskId));
+            const subtasks: Task[] = [];
+            for (const sub of draft.subtasks || []) {
+                subtasks.push(...await buildTaskTree(sub, taskId, date, projectId));
+            }
             return [task, ...subtasks];
         };
 
         for (const operation of operations) {
             if (operation.action === 'CREATE') {
-                const created = buildTasks(operation.task, operation.parentId ?? null);
+                let created: Task[];
+                try {
+                    created = await buildTaskTree(operation.task, operation.parentId ?? null, taskDate, null);
+                } catch (err) {
+                    result.failed.push({
+                        action: 'CREATE',
+                        title: operation.task.title,
+                        error: err instanceof Error ? err.message : 'Failed to resolve project',
+                    });
+                    continue;
+                }
                 const { error } = await taskService.insertTasks(created);
                 if (error) {
                     result.failed.push({ action: 'CREATE', title: operation.task.title, error: error.message });
@@ -537,10 +579,26 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
                     });
                 }
             } else if (operation.action === 'UPDATE') {
-                const { error } = await taskService.updateTaskInDb(
-                    operation.taskId,
-                    operation.changes as unknown as Partial<Task>
-                );
+                const changes = operation.changes as unknown as Record<string, unknown>;
+                const { project: projectChange, ...rest } = changes;
+                const patch: Partial<Task> = { ...(rest as Partial<Task>) };
+                if (projectChange !== undefined) {
+                    if (projectChange === null || (typeof projectChange === 'string' && !projectChange.trim())) {
+                        patch.projectId = null;
+                    } else if (typeof projectChange === 'string') {
+                        const resolved = await resolveProjectName(projectChange);
+                        if (!resolved.id) {
+                            result.failed.push({
+                                action: 'UPDATE',
+                                taskId: operation.taskId,
+                                error: resolved.error || 'Failed to resolve project',
+                            });
+                            continue;
+                        }
+                        patch.projectId = resolved.id;
+                    }
+                }
+                const { error } = await taskService.updateTaskInDb(operation.taskId, patch);
                 if (error) {
                     result.failed.push({ action: 'UPDATE', taskId: operation.taskId, error: error.message });
                 } else {
@@ -558,7 +616,7 @@ export function useTasks({ userId, showToast, onTaskCompleted }: UseTasksOptions
 
         if (result.applied.length > 0) await refetchTasks();
         return result;
-    }, [userId, refetchTasks]);
+    }, [userId, refetchTasks, ensureProject]);
 
     // Reparent a task - change its parentId
     const reparentTask = useCallback(async (taskId: string, newParentId: string | null) => {

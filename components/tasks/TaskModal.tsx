@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Task, TaskStatus, TaskPriority, RecurrencePattern, TaskCategory } from '../../types';
+import { Task, TaskStatus, TaskPriority, RecurrencePattern, TaskCategory, Project } from '../../types';
 import { scrollInputIntoView } from '../../utils';
 
 interface TaskModalProps {
@@ -10,14 +10,20 @@ interface TaskModalProps {
   prefilledData?: Partial<Task>;
   isSubtask?: boolean;
   categories: TaskCategory[];
+  projects: Project[];
+  onCreateProject: (name: string) => Promise<Project | null>;
 }
 
-const TaskModal: React.FC<TaskModalProps> = ({ onClose, onSave, initialData, prefilledData, isSubtask, categories }) => {
+const TaskModal: React.FC<TaskModalProps> = ({ onClose, onSave, initialData, prefilledData, isSubtask, categories, projects, onCreateProject }) => {
   const source = initialData || prefilledData;
   const [isSaving, setIsSaving] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [newProjectName, setNewProjectName] = useState('');
+  const [isSavingProject, setIsSavingProject] = useState(false);
   const [formData, setFormData] = useState({
     title: source?.title || '',
     description: source?.description || '',
+    projectId: source?.projectId || null as string | null,
     duration: source?.duration || 0,
     startTime: source?.startTime || '',
     priority: source?.priority || undefined as TaskPriority | undefined,
@@ -49,9 +55,25 @@ const TaskModal: React.FC<TaskModalProps> = ({ onClose, onSave, initialData, pre
     if (!formData.title.trim() || isSaving) return;
     setIsSaving(true);
     try {
-      await onSave(formData);
+      await onSave({ ...formData, projectId: formData.projectId || null });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleCreateProject = async () => {
+    const name = newProjectName.trim();
+    if (!name || isSavingProject) return;
+    setIsSavingProject(true);
+    try {
+      const project = await onCreateProject(name);
+      if (project) {
+        setFormData((prev) => ({ ...prev, projectId: project.id }));
+        setNewProjectName('');
+        setIsCreatingProject(false);
+      }
+    } finally {
+      setIsSavingProject(false);
     }
   };
 
@@ -91,6 +113,58 @@ const TaskModal: React.FC<TaskModalProps> = ({ onClose, onSave, initialData, pre
               onChange={e => setFormData({ ...formData, description: e.target.value })}
               onFocus={scrollInputIntoView}
             />
+          </div>
+
+          <div className="space-y-1 md:space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[10px] md:text-xs font-bold uppercase tracking-widest text-slate-400">Project (optional)</label>
+              <button
+                type="button"
+                onClick={() => setIsCreatingProject((open) => !open)}
+                className="text-[10px] md:text-xs font-semibold text-primary hover:underline"
+              >
+                {isCreatingProject ? 'Cancel' : '+ New project'}
+              </button>
+            </div>
+            <select
+              className="w-full bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-primary focus:ring-0 rounded-xl px-4 py-2.5 text-xs md:text-sm transition-all outline-none"
+              value={formData.projectId || ''}
+              onChange={e => setFormData({ ...formData, projectId: e.target.value || null })}
+            >
+              <option value="">No Project</option>
+              {projects.map(project => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+            {isCreatingProject && (
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  className="flex-1 bg-slate-50 dark:bg-slate-800 border-2 border-transparent focus:border-primary focus:ring-0 rounded-xl px-4 py-2 text-xs md:text-sm transition-all outline-none"
+                  placeholder="New project name"
+                  maxLength={120}
+                  value={newProjectName}
+                  onChange={e => setNewProjectName(e.target.value)}
+                  onFocus={scrollInputIntoView}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCreateProject();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateProject}
+                  disabled={!newProjectName.trim() || isSavingProject}
+                  className="px-3 py-2 text-xs font-bold text-white bg-primary hover:bg-indigo-700 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isSavingProject ? 'Adding…' : 'Add'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 md:gap-4">

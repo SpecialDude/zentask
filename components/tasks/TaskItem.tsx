@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Task, TaskStatus, TaskPriority, TaskCategory } from '../../types';
-import { formatDuration, calculateAggregateProgress, scrollInputIntoView } from '../../utils';
+import { Task, TaskStatus, TaskPriority, TaskCategory, Project } from '../../types';
+import { formatDuration, calculateAggregateProgress, scrollInputIntoView, addDaysToDateStr } from '../../utils';
 import { getStatusColor, getPriorityConfig } from '../../utils/taskUtils';
 
 interface TaskItemProps {
@@ -22,11 +22,12 @@ interface TaskItemProps {
   onDragStart?: (taskId: string) => void;
   onDragEnd?: () => void;
   categories?: TaskCategory[];
+  projects?: Project[];
 }
 
 const TaskItem: React.FC<TaskItemProps> = ({
   task, allTasks, onUpdateTask, onDeleteTask, onEditTask, onViewTask, onAddSubtask, onCarryOver, onExtendSeries, onReparent, jiraIssueKey, level,
-  draggedTaskId, onDragStart, onDragEnd, categories
+  draggedTaskId, onDragStart, onDragEnd, categories, projects
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
@@ -49,11 +50,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   }, [task.status]);
   const justCompleted = completionTick > 0 && task.status === TaskStatus.COMPLETED;
 
-  const tomorrowStr = useMemo(() => {
-    const d = new Date(task.date);
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
-  }, [task.date]);
+  const tomorrowStr = useMemo(() => addDaysToDateStr(task.date, 1), [task.date]);
 
   const [carryDate, setCarryDate] = useState(tomorrowStr);
 
@@ -79,6 +76,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   }, [task, allTasks]);
 
   const category = task.categoryId && categories ? categories.find(c => c.id === task.categoryId) : null;
+  const project = task.projectId && projects ? projects.find(p => p.id === task.projectId) : null;
 
   const handleStatusToggle = async () => {
     if (isBusy) return;
@@ -122,9 +120,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
   const canCarryOver = !task.carriedOverTo && task.completion < 100 && task.status !== TaskStatus.CANCELLED;
 
   const setQuickDate = (offset: number) => {
-    const d = new Date(task.date);
-    d.setDate(d.getDate() + offset);
-    setCarryDate(d.toISOString().split('T')[0]);
+    setCarryDate(addDaysToDateStr(task.date, offset));
   };
 
   // Check if dropping would create circular reference
@@ -236,6 +232,12 @@ const TaskItem: React.FC<TaskItemProps> = ({
                 {task.title}
               </h3>
               <div className="flex items-center flex-wrap gap-1 md:space-x-2 text-[10px] md:text-xs font-medium text-slate-500">
+                {project && (
+                  <span className="flex items-center gap-1 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded font-semibold max-w-[140px] truncate" title={`Project: ${project.name}`}>
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: project.color }} />
+                    <span className="truncate">{project.name}</span>
+                  </span>
+                )}
                 {jiraIssueKey && (
                   <span className="flex items-center bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded font-semibold gap-1">
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clipRule="evenodd" /></svg>
@@ -423,6 +425,7 @@ const TaskItem: React.FC<TaskItemProps> = ({
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               categories={categories}
+              projects={projects}
             />
           ))}
         </div>

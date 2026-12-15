@@ -1,12 +1,13 @@
 
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { Task, TaskStatus, TaskPriority, TaskCategory } from '../../types';
+import { Task, TaskStatus, TaskPriority, TaskCategory, Project } from '../../types';
 import { TaskItem } from '../tasks';
 
 interface ListViewProps {
   tasks: Task[];
   allTasks: Task[];
   categories: TaskCategory[];
+  projects?: Project[];
   onUpdateTask: (id: string, updates: Partial<Task>) => void;
   onDeleteTask: (id: string) => void;
   onEditTask: (t: Task) => void;
@@ -21,13 +22,15 @@ interface ListViewProps {
 type SortMode = 'SMART' | 'PRIORITY' | 'TIME' | 'STATUS';
 
 const ListView: React.FC<ListViewProps> = ({
-  tasks, allTasks, categories, onUpdateTask, onDeleteTask, onEditTask, onViewTask, onAddSubtask, onCarryOver, onExtendSeries, onReparent, jiraMappings
+  tasks, allTasks, categories, projects, onUpdateTask, onDeleteTask, onEditTask, onViewTask, onAddSubtask, onCarryOver, onExtendSeries, onReparent, jiraMappings
 }) => {
   const [sortMode, setSortMode] = useState<SortMode>('SMART');
   const [hideCompleted, setHideCompleted] = useState(false);
   const [isGrouped, setIsGrouped] = useState(false);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [isRootDropZoneActive, setIsRootDropZoneActive] = useState(false);
+  const projectFilterActive = projectFilter !== 'all' && (!projects || projects.some(p => p.id === projectFilter));
 
   const scrollIntervalRef = useRef<number | null>(null);
 
@@ -141,11 +144,14 @@ const ListView: React.FC<ListViewProps> = ({
   // Filter and sort root tasks
   const sortedRootTasks = useMemo(() => {
     let rootTasks = tasks.filter(t => t.parentId === null);
+    if (projectFilterActive) {
+      rootTasks = rootTasks.filter(t => t.projectId === projectFilter);
+    }
     if (hideCompleted) {
       rootTasks = rootTasks.filter(t => !isFullyCompleted(t));
     }
     return rootTasks.sort(sortTasks);
-  }, [tasks, allTasks, sortMode, hideCompleted]);
+  }, [tasks, allTasks, sortMode, hideCompleted, projectFilter, projectFilterActive]);
 
   const groupedTasks = useMemo(() => {
     if (!isGrouped) return null;
@@ -191,7 +197,7 @@ const ListView: React.FC<ListViewProps> = ({
     setDraggedTaskId(null);
   };
 
-  if (sortedRootTasks.length === 0 && !hideCompleted) {
+  if (sortedRootTasks.length === 0 && !hideCompleted && !projectFilterActive) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-400">
         <div className="text-6xl mb-4">🎨</div>
@@ -225,6 +231,24 @@ const ListView: React.FC<ListViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {projects && projects.length > 0 && (
+            <select
+              value={projectFilter}
+              onChange={e => setProjectFilter(e.target.value)}
+              aria-label="Filter by project"
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all outline-none max-w-[160px] ${projectFilterActive
+                ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+            >
+              <option value="all">All Projects</option>
+              {projects.map(project => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             onClick={() => setIsGrouped(!isGrouped)}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${isGrouped
@@ -272,7 +296,7 @@ const ListView: React.FC<ListViewProps> = ({
         </div>
       )}
 
-      {sortedRootTasks.length === 0 && hideCompleted ? (
+      {sortedRootTasks.length === 0 && hideCompleted && !projectFilterActive ? (
         <div className="flex flex-col items-center justify-center py-16 text-slate-400">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 mb-3 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -283,6 +307,16 @@ const ListView: React.FC<ListViewProps> = ({
             className="text-sm text-primary hover:underline mt-2"
           >
             Show completed tasks
+          </button>
+        </div>
+      ) : sortedRootTasks.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+          <p className="text-lg font-medium text-slate-500 dark:text-slate-400">No tasks match this filter.</p>
+          <button
+            onClick={() => setProjectFilter('all')}
+            className="text-sm text-primary hover:underline mt-2"
+          >
+            Show all projects
           </button>
         </div>
       ) : isGrouped && groupedTasks ? (
@@ -324,6 +358,7 @@ const ListView: React.FC<ListViewProps> = ({
                     onDragStart={setDraggedTaskId}
                     onDragEnd={() => setDraggedTaskId(null)}
                     categories={categories}
+                    projects={projects}
                   />
                 ))}
               </div>
@@ -350,6 +385,7 @@ const ListView: React.FC<ListViewProps> = ({
             onDragStart={setDraggedTaskId}
             onDragEnd={() => setDraggedTaskId(null)}
             categories={categories}
+            projects={projects}
           />
         ))
       )}

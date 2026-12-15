@@ -5,6 +5,7 @@
 
 import { Task, TaskStatus } from '../types';
 import { request } from './apiClient';
+import { addDaysToDateStr, getTodayStr, parseDateOnly } from '../utils';
 
 export interface CarryOverPattern {
     reason: string;
@@ -46,10 +47,8 @@ export const analyzeCarryOverPatterns = (
     tasks: Task[],
     daysBack: number = 7
 ): ProductivityInsight => {
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - daysBack);
-    const cutoffStr = cutoffDate.toISOString().split('T')[0];
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayStr();
+    const cutoffStr = addDaysToDateStr(today, -daysBack);
 
     // --- 1. CARRY-OVER ANALYSIS ---
     const carriedOverTasks = tasks.filter(t =>
@@ -157,8 +156,8 @@ export const analyzeCarryOverPatterns = (
         // Group by days abandoned
         const daysAbandonedMap = new Map<number, Task[]>();
         abandonedTasks.forEach(task => {
-            const taskDate = new Date(task.date);
-            const todayDate = new Date(today);
+            const taskDate = parseDateOnly(task.date);
+            const todayDate = parseDateOnly(today);
             const daysOverdue = Math.floor((todayDate.getTime() - taskDate.getTime()) / (1000 * 60 * 60 * 24));
             const bucket = daysOverdue <= 7 ? 7 : daysOverdue <= 30 ? 30 : 90;
             

@@ -20,6 +20,7 @@ import type {
   CircleWindow,
 } from '../../types';
 import CircleChallengePanel from './CircleChallengePanel';
+import { addDaysToDateStr, getTodayStr } from '../../utils';
 
 interface CirclesViewProps {
   circles: CircleSummary[];
@@ -41,9 +42,9 @@ const WINDOWS: Array<{ key: CircleWindow; label: string }> = [
 const MEDALS: Record<string, string> = { gold: '🥇', silver: '🥈', bronze: '🥉' };
 
 const dayLabel = (iso: string): string => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayStr();
   if (iso === today) return 'Today';
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = addDaysToDateStr(today, -1);
   if (iso === yesterday) return 'Yesterday';
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
     weekday: 'short',

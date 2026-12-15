@@ -1,21 +1,25 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Task, TaskStatus, TaskCategory } from '../../types';
-import { scrollInputIntoView } from '../../utils';
+import { Task, TaskStatus, TaskCategory, Project } from '../../types';
+import { addDaysToDateStr, getTodayStr, scrollInputIntoView } from '../../utils';
 import { confettiPopAt } from '../../utils/confetti';
 
 interface KanbanBoardProps {
   tasks: Task[];
   allTasks: Task[];
   categories: TaskCategory[];
+  projects?: Project[];
   onUpdateTask: (id: string, updates: Partial<Task>, moveSubtasks?: boolean) => void;
   onDeleteTask: (id: string) => void;
   onEditTask: (t: Task) => void;
   onCarryOver: (id: string, newDate: string, reason?: string) => void;
 }
 
-const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, onUpdateTask, onEditTask, onCarryOver, onDeleteTask }) => {
+const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, projects, onUpdateTask, onEditTask, onCarryOver, onDeleteTask }) => {
   const [activeTask, setActiveTask] = useState<Task | null>(null);
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const projectFilterActive = projectFilter !== 'all' && (!projects || projects.some(p => p.id === projectFilter));
+  const kanbanTasks = projectFilterActive ? tasks.filter(t => t.projectId === projectFilter) : tasks;
   const [dropAction, setDropAction] = useState<{ task: Task, status: string | TaskStatus } | null>(null);
   const [promptData, setPromptData] = useState({ date: '', reason: '' });
   const [touchDragging, setTouchDragging] = useState<{ task: Task; x: number; y: number; startX: number; startY: number } | null>(null);
@@ -49,10 +53,9 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
         alert("Completed tasks cannot be carried over.");
         return;
       }
-      const tomorrow = new Date(task.date);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrow = addDaysToDateStr(task.date, 1);
       setDropAction({ task, status });
-      setPromptData({ date: tomorrow.toISOString().split('T')[0], reason: '' });
+      setPromptData({ date: tomorrow, reason: '' });
     } else if (status === TaskStatus.CANCELLED) {
       setDropAction({ task, status });
       setPromptData({ date: '', reason: '' });
@@ -188,6 +191,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
 
   const renderTaskCard = (task: Task, isInStatus: boolean, level: number) => {
     const category = task.categoryId ? categories.find(c => c.id === task.categoryId) : null;
+    const project = task.projectId && projects ? projects.find(p => p.id === task.projectId) : null;
     return (
       <div
       key={task.id}
@@ -229,6 +233,13 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
         )}
       </div>
 
+      {isInStatus && project && (
+        <span className="inline-flex items-center gap-1 mb-1 max-w-full text-[9px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 relative z-10">
+          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: project.color }} />
+          <span className="truncate">{project.name}</span>
+        </span>
+      )}
+
 
       {isInStatus && (
         <div className="flex items-center justify-between mt-2">
@@ -259,7 +270,28 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
   );
 
   return (
-    <div className="flex space-x-6 h-full min-h-[calc(100dvh-12rem)] pb-4 overflow-x-auto custom-scrollbar relative">
+    <div className="flex flex-col h-full">
+      {projects && projects.length > 0 && (
+        <div className="flex items-center justify-end mb-3 px-1">
+          <select
+            value={projectFilter}
+            onChange={e => setProjectFilter(e.target.value)}
+            aria-label="Filter by project"
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all outline-none max-w-[180px] ${projectFilterActive
+              ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+          >
+            <option value="all">All Projects</option>
+            {projects.map(project => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    <div className="flex space-x-6 flex-1 min-h-[calc(100dvh-12rem)] pb-4 overflow-x-auto custom-scrollbar relative">
       {/* Mobile Drag Preview */}
       {touchDragging && isDraggingActive && (
         <div
@@ -276,7 +308,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
         </div>
       )}
       {columns.map(col => {
-        const explicitColTasks = tasks.filter(t => {
+        const explicitColTasks = kanbanTasks.filter(t => {
           if (col.isVirtual) return !!t.carriedOverTo;
           return t.status === col.id && !t.carriedOverTo;
         });
@@ -287,11 +319,11 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
           let curr: Task | undefined = t;
           while (curr) {
             visibleIds.add(curr.id);
-            curr = curr.parentId ? tasks.find(p => p.id === curr?.parentId) : undefined;
+            curr = curr.parentId ? kanbanTasks.find(p => p.id === curr?.parentId) : undefined;
           }
         });
 
-        const visibleTasks = tasks.filter(t => visibleIds.has(t.id));
+        const visibleTasks = kanbanTasks.filter(t => visibleIds.has(t.id));
 
         const buildForest = (parentId: string | null): any[] => {
           return visibleTasks
@@ -351,15 +383,13 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
                   <div className="flex flex-wrap gap-2 mb-2">
                     <button
                       onClick={() => {
-                        const t = new Date(); t.setDate(t.getDate() + 1);
-                        setPromptData({ ...promptData, date: t.toISOString().split('T')[0] });
+                        setPromptData({ ...promptData, date: addDaysToDateStr(getTodayStr(), 1) });
                       }}
                       className="text-xs px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg hover:bg-primary hover:text-white transition-all"
                     >Tomorrow</button>
                     <button
                       onClick={() => {
-                        const t = new Date(); t.setDate(t.getDate() + 2);
-                        setPromptData({ ...promptData, date: t.toISOString().split('T')[0] });
+                        setPromptData({ ...promptData, date: addDaysToDateStr(getTodayStr(), 2) });
                       }}
                       className="text-xs px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg hover:bg-primary hover:text-white transition-all"
                     >Next Day</button>
@@ -403,6 +433,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = ({ tasks, allTasks, categories, 
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 };

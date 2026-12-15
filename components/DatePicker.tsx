@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { getTodayStr, parseDateOnly } from '../utils';
 
 interface DatePickerProps {
     selectedDate: string;
@@ -8,12 +9,16 @@ interface DatePickerProps {
 }
 
 const DatePicker: React.FC<DatePickerProps> = ({ selectedDate, onDateChange, isOpen, onClose }) => {
-    const [viewDate, setViewDate] = useState(() => new Date(selectedDate));
+    const [viewDate, setViewDate] = useState(() => parseDateOnly(selectedDate));
 
-    const today = useMemo(() => {
-        const d = new Date();
-        return d.toISOString().split('T')[0];
-    }, []);
+    const today = useMemo(() => getTodayStr(), []);
+
+    const formatDateStr = (date: Date) => {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
 
     const monthDays = useMemo(() => {
         const year = viewDate.getFullYear();
@@ -59,7 +64,7 @@ const DatePicker: React.FC<DatePickerProps> = ({ selectedDate, onDateChange, isO
     };
 
     const handleDateSelect = (date: Date) => {
-        const dateStr = date.toISOString().split('T')[0];
+        const dateStr = formatDateStr(date);
         onDateChange(dateStr);
         onClose();
     };
@@ -69,8 +74,6 @@ const DatePicker: React.FC<DatePickerProps> = ({ selectedDate, onDateChange, isO
         onDateChange(today);
         onClose();
     };
-
-    const formatDateStr = (date: Date) => date.toISOString().split('T')[0];
 
     if (!isOpen) return null;
 
