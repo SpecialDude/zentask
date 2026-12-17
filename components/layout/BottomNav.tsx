@@ -73,7 +73,7 @@ const CIRCLES_TAB: Tab = {
 
 const BottomNav: React.FC<BottomNavProps> = ({ viewType, setViewType, hasCircles }) => {
   const tabs = hasCircles ? [...TABS, CIRCLES_TAB] : TABS;
-  const columnCount = hasCircles ? tabs.length : tabCountClass(tabs.length);
+  const columnCount = tabCountClass(tabs.length);
   return (
   <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
     <nav aria-label="Primary" className={`grid ${columnCount}`}>

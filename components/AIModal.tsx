@@ -196,6 +196,15 @@ const AIModal: React.FC<AIModalProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputRef = useRef(input);
+  const awaitingResponseRef = useRef(false);
+
+  const canCompose = !loading && !isApplying && !pendingTurn && !loadingThread && inputMode === 'text';
+
+  useEffect(() => {
+    if (!canCompose || !awaitingResponseRef.current) return;
+    awaitingResponseRef.current = false;
+    textareaRef.current?.focus();
+  }, [canCompose]);
 
   const storageKey = THREAD_STORAGE_KEY;
   const draftKey = DRAFT_STORAGE_KEY;
@@ -318,6 +327,7 @@ const AIModal: React.FC<AIModalProps> = ({
   const handleSend = async () => {
     const text = input.trim();
     if (!text || loading || loadingThread || pendingTurn || isApplying) return;
+    awaitingResponseRef.current = true;
     setLoading(true);
     setError(null);
     setLastResult(null);
